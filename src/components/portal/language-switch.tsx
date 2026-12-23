@@ -14,7 +14,7 @@ export function LanguageSwitch() {
   const { locale, say } = useWords();
   const router = useRouter();
   return (
-    <div role="group" aria-label={say("language")} className="flex justify-end gap-1 bg-(--board) px-2 pt-1 text-(--board-ink)">
+    <nav aria-label={say("language")} className="flex justify-end gap-1 bg-(--board) px-2 pt-1 text-(--board-ink)">
       {(Object.keys(LOCALE_NAMES) as Locale[]).map((l) => (
         <button
           key={l}
@@ -31,6 +31,6 @@ export function LanguageSwitch() {
           {LOCALE_NAMES[l]}
         </button>
       ))}
-    </div>
+    </nav>
   );
 }

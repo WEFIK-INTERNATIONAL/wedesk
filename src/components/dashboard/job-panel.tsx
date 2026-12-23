@@ -246,6 +246,11 @@ function FileCard({ file: f, onPrint, onDelete, busy }: { file: JobView["files"]
               {f.gone ? "Deleted" : [f.type === "pdf" && (f.pages === null ? "Pages unknown" : `${f.pages} ${f.pages === 1 ? "page" : "pages"}`), f.type.toUpperCase(), formatBytes(f.size)].filter(Boolean).join(", ")}
             </p>
           </div>
+          {!f.gone && (
+            <span className="-mt-2 -mr-2">
+              <Confirm label={`Delete ${f.name}`} icon="trash" short ask={`Delete “${f.name}”? It cannot be brought back.`} yes="Delete file" busy={busy} onYes={onDelete} />
+            </span>
+          )}
         </div>
 
         <ul className="mt-3 flex flex-wrap gap-2 font-semibold" aria-label="Print settings">
@@ -279,9 +284,6 @@ function FileCard({ file: f, onPrint, onDelete, busy }: { file: JobView["files"]
               <Icon name="save" />
               Save
             </a>
-            <span className="ml-auto">
-              <Confirm label={`Delete ${f.name}`} icon="trash" short ask={`Delete “${f.name}”? It cannot be brought back.`} yes="Delete file" busy={busy} onYes={onDelete} />
-            </span>
           </div>
         )}
       </div>

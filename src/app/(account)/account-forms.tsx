@@ -29,9 +29,9 @@ export function LoginForm({ wasReset }: { wasReset: boolean }) {
   );
 }
 
-export function RegisterForm({ base }: { base: string }) {
+export function RegisterForm({ base, name: typed }: { base: string; name: string }) {
   const [state, action, busy] = useActionState(registerAction, null);
-  const [name, setName] = useState(state?.values?.shopName ?? "");
+  const [name, setName] = useState(typed);
   const [slug, setSlug] = useState<string | null>(null); // null while it still follows the name
   const link = slug ?? slugify(name);
   return (
