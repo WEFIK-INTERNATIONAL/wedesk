@@ -97,7 +97,7 @@ export function PrintForm({ shop }: { shop: Shop }) {
 
         {uploads.length < MAX_FILES && <Picker first={!uploads.length} busy={picking} onPick={pick} />}
         <Problems list={problems} />
-        {uploads.some((u) => u.state !== "done") && (
+        {!stuck && uploads.some((u) => u.state !== "done") && (
           <p className="flex items-center gap-2 rounded-md bg-blue-pale px-4 py-3 text-sm font-semibold">
             <Icon name="warn" />
             {say("keep_open")}
