@@ -27,8 +27,10 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
   if (!input.success) return { errors: problems(input.error), values };
   const { email, password } = input.data;
   const who = caller(await headers());
-  // By address against guessing many accounts, by account against guessing one from many addresses.
-  if (!(await allow(`login:${who}`, 30, 900)) || !(await allow(`login:${email}`, 10, 900))) return { errors: { form: SLOW_DOWN }, values };
+  // Strict for one visitor on one account. The limit for an account from everywhere is loose on purpose:
+  // a tight one would let a stranger lock the owner out by typing wrong passwords.
+  const tries = [await allow(`login:${who}`, 30, 900), await allow(`login:${who}:${email}`, 10, 900), await allow(`login:${email}`, 200, 900)];
+  if (tries.includes(false)) return { errors: { form: SLOW_DOWN }, values };
   const userId = await checkLogin(email, password);
   if (!userId) return { errors: { form: "That email and password do not match. Check both, or reset your password." }, values };
   await signIn(userId);
