@@ -168,7 +168,7 @@ export function PrintForm({ shop }: { shop: Shop }) {
               )}
             </p>
             <button type="button" className="btn btn-big w-full" onClick={press} disabled={sending !== "no" || stuck}>
-              {sending === "now" ? say("sending") : sending === "when-ready" ? say("sends_after", { percent }) : say("send_to", { shop: shop.name })}
+              {stuck ? say("upload_failed") : sending === "now" ? say("sending") : sending === "when-ready" ? say("sends_after", { percent }) : say("send_to", { shop: shop.name })}
             </button>
           </div>
         </div>

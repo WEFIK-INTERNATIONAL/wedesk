@@ -14,18 +14,18 @@ export function ServiceForm({ slug, serviceId }: { slug: string; serviceId: stri
       <h2 className="text-lg">{say("need_service")}</h2>
       <label className="block">
         <span className="text-sm font-semibold">{say("your_name")}</span>
-        <input name="name" className="field mt-1" maxLength={60} autoComplete="name" />
+        <input name="name" className="field mt-1" maxLength={60} autoComplete="name" defaultValue={state?.typed.name} />
       </label>
       <label className="block">
         <span className="text-sm font-semibold">{say("your_phone")}</span>
-        <input name="phone" className="field mt-1" type="tel" inputMode="tel" maxLength={20} autoComplete="tel" aria-describedby="phone-why" aria-invalid={state?.error === "phone"} />
+        <input name="phone" className="field mt-1" type="tel" inputMode="tel" maxLength={20} autoComplete="tel" defaultValue={state?.typed.phone} aria-describedby="phone-why" aria-invalid={state?.error === "phone"} />
         <span id="phone-why" className="mt-1 block text-sm text-soft">
           {say("phone_why")}
         </span>
       </label>
       <label className="block">
         <span className="text-sm font-semibold">{say("message")}</span>
-        <textarea name="note" className="field mt-1" rows={2} maxLength={MAX_NOTE} />
+        <textarea name="note" className="field mt-1" rows={2} maxLength={MAX_NOTE} defaultValue={state?.typed.note} />
       </label>
       <p role="alert" className="font-semibold text-alarm empty:hidden">
         {state && say(`error_${state.error}` as keyof Dict)}

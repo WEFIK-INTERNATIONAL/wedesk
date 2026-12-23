@@ -2,6 +2,8 @@ import { limit, respond, shopOr404, sweepSometimes } from "@/lib/http";
 import { addFiles } from "@/lib/jobs";
 import { uploadRequest } from "@/lib/validate";
 
+export const maxDuration = 60; // leaves room for the cleanup that may follow the answer
+
 /** Announces files and gets an id for each. The bytes follow at /api/uploads/[id]. */
 export function POST(req: Request, { params }: RouteContext<"/api/s/[slug]/uploads">) {
   return respond(async () => {

@@ -23,7 +23,7 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false },
   serverExternalPackages: ["pg", "@electric-sql/pglite"],
   // The built-in database is for one machine only. Leave its 20 MB out of a real deployment.
-  outputFileTracingExcludes: process.env.DATABASE_URL ? { "/*": ["node_modules/@electric-sql/**"] } : undefined,
+  outputFileTracingExcludes: process.env.DATABASE_URL || process.env.VERCEL ? { "/*": ["node_modules/@electric-sql/**"] } : undefined,
   // Lets your phone open the dev server over Wi-Fi after scanning the QR code.
   allowedDevOrigins: dev
     ? Object.values(networkInterfaces())

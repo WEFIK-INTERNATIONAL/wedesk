@@ -123,7 +123,7 @@ export const bn: Dict = {
   delete_yes: "হ্যাঁ, মুছুন",
   delete_no: "থাক",
   files_deleted: "আপনার ফাইল মুছে দেওয়া হয়েছে।",
-  deletes_on: "ফাইল {date} নিজে থেকেই মুছে যাবে।",
+  deletes_on: "ফাইল {date}-এ নিজে থেকেই মুছে যাবে।",
   send_more: "আরও ফাইল পাঠান",
   to_shop: "{shop}-এর পেজে যান",
 

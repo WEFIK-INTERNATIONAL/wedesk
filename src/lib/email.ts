@@ -1,5 +1,8 @@
-/** Email is optional. Without RESEND_API_KEY nothing is sent and the pages say so. */
-export const emailReady = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+/**
+ * Email is optional. Until it is set up nothing is sent, and the pages say so. APP_URL is part of being set up:
+ * a link built from the request instead could be made to point at somebody else's site.
+ */
+export const emailReady = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM && process.env.APP_URL);
 
 export async function sendResetLink(to: string, link: string) {
   if (!emailReady()) {

@@ -37,7 +37,7 @@ export default function PrivacyPage() {
 
         <section>
           <h2>If you ask a shop for a service</h2>
-          <p className="mt-3">Your name, phone number and message are optional. Only that shop sees them, and they are deleted no later than 30 days after the shop closes your request.</p>
+          <p className="mt-3">Your name, phone number and message are optional. Only that shop sees them, and they are deleted at the latest 30 days after the shop last worked on your request.</p>
         </section>
 
         <section>

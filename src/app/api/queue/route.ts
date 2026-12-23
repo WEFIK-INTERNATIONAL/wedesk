@@ -2,6 +2,8 @@ import { respond, sweepSometimes } from "@/lib/http";
 import { listQueue, searchJobs } from "@/lib/jobs";
 import { currentSession } from "@/lib/session";
 
+export const maxDuration = 60; // leaves room for the cleanup that may follow the answer
+
 /** The open jobs, or with ?q= any job from the last 30 days that matches. */
 export function GET(req: Request) {
   return respond(async () => {

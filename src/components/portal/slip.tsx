@@ -37,7 +37,7 @@ export function Slip({ slug, shop, token, first, fresh }: Props) {
       if (document.hidden) return;
       const res = await fetch(`/api/s/${slug}/jobs/${token}`).catch(() => null);
       if (stop) return;
-      setOffline(!res);
+      setOffline(!res?.ok);
       if (res?.ok) setJob(await res.json());
     }
     const timer = setInterval(look, EVERY);

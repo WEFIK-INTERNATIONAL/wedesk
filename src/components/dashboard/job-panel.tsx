@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { changeStatus, deleteFiles, finishJob, updateBill, type JobAnswer } from "@/app/dashboard/actions";
 import { Icon } from "@/components/icon";
 import { formatBytes } from "@/lib/files";
@@ -307,14 +307,15 @@ function Setting({ strong, children }: { strong: boolean; children: React.ReactN
 type ConfirmProps = { label: string; icon: "trash" | "close"; ask: string; yes: string; busy: boolean; short?: boolean; onYes: () => void };
 function Confirm({ label, icon, ask, yes, busy, short = false, onYes }: ConfirmProps) {
   const box = useRef<HTMLDialogElement>(null);
+  const question = useId();
   return (
     <>
       <button type="button" className={`btn btn-quiet ${short ? "px-3" : "-mr-3 text-sm"}`} aria-label={short ? label : undefined} disabled={busy} onClick={() => box.current?.showModal()}>
         <Icon name={icon} />
         {!short && label}
       </button>
-      <dialog ref={box} className="w-[min(26rem,calc(100vw-2rem))] rounded-lg p-6 text-left text-base" aria-label={yes}>
-        <p className="text-lg font-semibold [overflow-wrap:anywhere]">{ask}</p>
+      <dialog ref={box} className="w-[min(26rem,calc(100vw-2rem))] rounded-lg p-6 text-left text-base" aria-labelledby={question}>
+        <p id={question} className="text-lg font-semibold [overflow-wrap:anywhere]">{ask}</p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button type="button" className="btn btn-line" onClick={() => box.current?.close()}>
             Keep it

@@ -76,11 +76,12 @@ export function Queue({ first, link, setup }: Props) {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+    let here = true;
     const again = () => {
       timer = setTimeout(
         async () => {
           await refresh();
-          again();
+          if (here) again(); // or it would go on asking after the page was left
         },
         document.hidden ? EVERY_HIDDEN : EVERY,
       );
@@ -93,8 +94,11 @@ export function Queue({ first, link, setup }: Props) {
     addEventListener("pointerdown", allowSound, { once: true });
     addEventListener("keydown", allowSound, { once: true });
     return () => {
+      here = false;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", back);
+      removeEventListener("pointerdown", allowSound);
+      removeEventListener("keydown", allowSound);
     };
   }, [refresh]);
 

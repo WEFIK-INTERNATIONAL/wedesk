@@ -19,8 +19,9 @@ export function poolConfig(raw: string) {
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   return {
     connectionString: url.toString(),
-    ssl: local || mode === "disable" ? false : { ca: process.env.DATABASE_CA?.replaceAll("\\n", "\n"), rejectUnauthorized: true },
-    max: 5,
+    ssl: local || mode === "disable" ? false : { ca: process.env.DATABASE_CA?.replaceAll("\\n", "\n") || undefined, rejectUnauthorized: true },
+    // Vercel runs many copies of the app side by side and the database counts connections, not copies.
+    max: process.env.VERCEL ? 2 : 10,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
   };

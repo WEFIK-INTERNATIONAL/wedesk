@@ -382,6 +382,24 @@ test("services: hiding, ordering, requesting", async () => {
   assert.equal((await J.searchJobs(shop.id, "asha")).length, 1);
 });
 
+test("a service request nobody answers forgets who asked", async () => {
+  const { shop } = await makeShop();
+  await S.addServices(shop.id, [{ name: "PAN card" }]);
+  const [service] = await S.listServices(shop.id);
+  const ask = async () => {
+    const { token } = await J.requestService(shop.id, service!.id, { name: "Asha", phone: "+919876543210", note: "Call after 5" });
+    return (await (await getDb()).select().from(jobs).where(eq(jobs.token, token)))[0]!.id;
+  };
+  const [ignored, answered] = [await ask(), await ask()];
+  await J.moveJob(shop, answered, "received", "completed");
+  await expire(ignored);
+  await expire(answered);
+  await cleanup();
+  const gone = (await J.getJob(shop.id, ignored))!;
+  assert.deepEqual([gone.status, gone.customerName, gone.customerPhone, gone.note], ["expired", "", "", ""]);
+  assert.equal((await J.getJob(shop.id, answered))!.customerName, "Asha", "finished work stays in the shop's books for 30 days");
+});
+
 test("a paused shop and a full shop both say so", async () => {
   const { shop } = await makeShop();
   const draft = await J.addFiles(shop.id, null, [meta(900)]);

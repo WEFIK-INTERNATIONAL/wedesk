@@ -88,6 +88,11 @@ export async function cleanup(): Promise<{ deleted: number; failed: number; more
     if (!ids.length) return;
     const now = new Date();
     await tx.update(jobs).set({ purgedAt: now, codeActive: false }).where(inArray(jobs.id, ids));
+    // Nobody answered this request in 30 days. Who asked is not the shop's business any more.
+    await tx
+      .update(jobs)
+      .set({ customerName: "", customerPhone: "", note: "" })
+      .where(and(inArray(jobs.id, ids), eq(jobs.kind, "service"), inArray(jobs.status, ACTIVE)));
     await tx.update(jobs).set({ status: "expired", closedAt: now, changedAt: now }).where(and(inArray(jobs.id, ids), inArray(jobs.status, ACTIVE)));
     const printed = over.filter((j) => j.kind === "print").map((j) => ({ jobId: j.id, type: "files_deleted" }));
     if (printed.length) await tx.insert(events).values(printed);

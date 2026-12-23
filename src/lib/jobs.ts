@@ -32,7 +32,11 @@ const log = (tx: Tx, jobId: string, type: string) => tx.insert(events).values({ 
 
 export type NewFile = { name: string; type: FileType; size: number; pages: number | null; locked: boolean };
 
-/** Adds files to a draft, creating the draft on first use. Locks the shop so quotas cannot be raced. */
+/**
+ * Adds files to a draft, creating the draft on first use. Locks the shop, so its own limit is exact.
+ * ponytail: the limit for all shops together is read without a lock and can overshoot by the uploads that
+ * start in the same instant. TOTAL_STORAGE_MB is set 10% under the bucket's size for that reason.
+ */
 export async function addFiles(shopId: string, token: string | null, incoming: NewFile[]) {
   const db = await getDb();
   return db.transaction(async (tx) => {
