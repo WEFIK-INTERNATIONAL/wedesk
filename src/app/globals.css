@@ -1,0 +1,261 @@
+@import "tailwindcss";
+
+/*
+  WeDesk looks like the counter it sits on.
+  - Ink on white paper, on a pale laminate counter.
+  - Status is a paper colour, like the coloured A4 every print shop stocks. Nothing else uses these colours.
+  - The four digits are the loudest thing on any screen: Anek at its widest and heaviest.
+*/
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #17181c;
+  --color-soft: #545861; /* second voice: 7:1 on white */
+  --color-line: #d5dae0;
+  --color-edge: #858b96; /* outline of anything you can press or type in: 3:1 */
+  --color-counter: #ebeef1;
+  --color-alarm: #b3152f;
+  --color-link: #1646a8;
+
+  --color-yellow: #ffd42a;
+  --color-yellow-pale: #fff3bf;
+  --color-blue: #8ec5ff;
+  --color-blue-pale: #deeeff;
+  --color-green: #5fd98b;
+  --color-green-pale: #d8f6e2;
+  --color-pink: #ffb3c0;
+  --color-pink-pale: #ffe5ea;
+  --color-grey: #cfd5dc;
+  --color-grey-pale: #e4e8ec;
+
+  --font-sans: var(--font-anek), "Noto Sans Devanagari", "Noto Sans Bengali", "Nirmala UI", "Kohinoor Devanagari", "Kohinoor Bangla", system-ui, sans-serif;
+
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 2rem;
+  --text-2xl--line-height: 1.12;
+  --text-3xl: 2.75rem;
+  --text-3xl--line-height: 1.04;
+  --text-4xl: 4rem;
+  --text-4xl--line-height: 1;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-counter);
+    color: var(--color-ink);
+    font-synthesis: none;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding: 6rem;
+  }
+  body {
+    @apply font-sans text-base antialiased;
+  }
+  h1, h2, h3 {
+    font-weight: 700;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  /* Indian scripts stand taller than Latin. */
+  :lang(hi), :lang(bn) {
+    line-height: 1.6;
+  }
+  :lang(hi) :is(h1, h2, h3), :lang(bn) :is(h1, h2, h3) {
+    line-height: 1.35;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-link);
+    outline-offset: 2px;
+  }
+  button, summary, label, select, [type="checkbox"], [type="radio"] {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  :disabled {
+    cursor: not-allowed;
+  }
+  dialog {
+    margin: auto;
+  }
+  dialog::backdrop {
+    background: rgb(23 24 28 / 0.55);
+  }
+}
+
+@layer components {
+  /* ------------------------------------------------ type */
+  .digits {
+    font-weight: 800;
+    font-stretch: 125%;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    line-height: 0.9;
+  }
+  .wide {
+    font-weight: 800;
+    font-stretch: 118%;
+    letter-spacing: -0.01em;
+  }
+  .figures {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ------------------------------------------------ paper */
+  .paper-white { --paper: var(--color-white); --paper-pale: var(--color-white); }
+  .paper-yellow { --paper: var(--color-yellow); --paper-pale: var(--color-yellow-pale); }
+  .paper-blue { --paper: var(--color-blue); --paper-pale: var(--color-blue-pale); }
+  .paper-green { --paper: var(--color-green); --paper-pale: var(--color-green-pale); }
+  .paper-pink { --paper: var(--color-pink); --paper-pale: var(--color-pink-pale); }
+  .paper-grey { --paper: var(--color-grey); --paper-pale: var(--color-grey-pale); }
+
+  /* A slip torn from a token book: two pieces with bites where they were perforated.
+     The parent carries the shadow, because the bites would cut a box shadow off. */
+  .slip {
+    filter: drop-shadow(0 1px 1px rgb(23 24 28 / 0.16)) drop-shadow(0 8px 18px rgb(23 24 28 / 0.08));
+  }
+  .stub-top, .stub-bottom, .stub-left, .stub-right {
+    --bite: 9px;
+    --hole: #0000 calc(var(--bite) - 0.5px), #000 var(--bite);
+    mask-repeat: no-repeat;
+  }
+  .stub-top {
+    border-radius: 14px 14px 0 0;
+    mask-image: radial-gradient(circle at 0 100%, var(--hole)), radial-gradient(circle at 100% 100%, var(--hole));
+    mask-size: 51% 100%;
+    mask-position: left, right;
+  }
+  .stub-bottom {
+    border-radius: 0 0 14px 14px;
+    mask-image: radial-gradient(circle at 0 0, var(--hole)), radial-gradient(circle at 100% 0, var(--hole));
+    mask-size: 51% 100%;
+    mask-position: left, right;
+  }
+  .stub-left {
+    --bite: 6px;
+    border-radius: 10px 0 0 10px;
+    mask-image: radial-gradient(circle at 100% 0, var(--hole)), radial-gradient(circle at 100% 100%, var(--hole));
+    mask-size: 100% 51%;
+    mask-position: top, bottom;
+  }
+  .stub-right {
+    --bite: 6px;
+    border-radius: 0 10px 10px 0;
+    mask-image: radial-gradient(circle at 0 0, var(--hole)), radial-gradient(circle at 0 100%, var(--hole));
+    mask-size: 100% 51%;
+    mask-position: top, bottom;
+  }
+  .perforated-top {
+    background-image: linear-gradient(to right, var(--color-edge) 45%, #0000 0);
+    background-size: 9px 1.5px;
+    background-repeat: repeat-x;
+    background-position: 14px 0;
+  }
+
+  /* ------------------------------------------------ controls */
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-center font-semibold;
+    background: var(--color-ink);
+    color: var(--color-white);
+    transition: background-color 120ms, transform 120ms var(--ease-out);
+  }
+  .btn:hover { background: #34363d; }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { background: var(--color-grey); color: var(--color-soft); transform: none; }
+  .btn-line { background: var(--color-white); color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-edge); }
+  .btn-line:hover { background: var(--color-counter); }
+  .btn-line:disabled { background: var(--color-white); }
+  .btn-quiet { background: transparent; color: var(--color-ink); }
+  .btn-quiet:hover { background: rgb(23 24 28 / 0.07); }
+  .btn-quiet:disabled { background: transparent; }
+  .btn-alarm { background: var(--color-alarm); }
+  .btn-alarm:hover { background: #8f1026; }
+  .btn-big { @apply min-h-15 px-6 text-lg; }
+
+  .field {
+    @apply block min-h-11 w-full rounded-md bg-white px-3 py-2;
+    box-shadow: inset 0 0 0 1.5px var(--color-edge);
+  }
+  .field::placeholder { color: #6b707b; }
+  .field:focus { outline: 3px solid var(--color-link); outline-offset: 0; }
+  .field[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--color-alarm); }
+  select.field {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317181c' stroke-width='2.2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 1.1rem;
+  }
+
+  .link { color: var(--color-link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .link:hover { text-decoration-thickness: 2px; }
+
+  /* A radio button drawn as a card, so the whole thing is the target. */
+  .choice {
+    @apply relative flex items-center gap-3 rounded-md bg-white p-3 font-semibold;
+    box-shadow: inset 0 0 0 1.5px var(--color-edge);
+    transition: background-color 120ms, box-shadow 120ms;
+  }
+  .choice:has(:checked) { background: var(--color-yellow-pale); box-shadow: inset 0 0 0 2.5px var(--color-ink); }
+  .choice:has(:focus-visible) { outline: 3px solid var(--color-link); outline-offset: 2px; }
+  .choice:has(:disabled) { opacity: 0.5; }
+
+  .switch {
+    @apply relative h-7 w-12 shrink-0 appearance-none rounded-full;
+    background: var(--color-edge);
+    transition: background-color 140ms;
+  }
+  .switch::after {
+    content: "";
+    @apply absolute top-1 left-1 size-5 rounded-full bg-white;
+    transition: transform 160ms var(--ease-out);
+  }
+  .switch:checked { background: #0b6b3a; }
+  .switch:checked::after { transform: translateX(1.25rem); }
+}
+
+/* ------------------------------------------------ motion: three moments, nothing else */
+@keyframes slip-out {
+  from { transform: translateY(-46%); clip-path: inset(46% -20px -40px -20px); }
+  to { transform: none; clip-path: inset(0 -20px -40px -20px); }
+}
+@keyframes arrive {
+  from { transform: translateY(-10px); opacity: 0; }
+}
+@keyframes wait {
+  50% { opacity: 0.45; }
+}
+@utility animate-slip-out { animation: slip-out 700ms var(--ease-out) both; }
+@utility animate-arrive { animation: arrive 260ms var(--ease-out) both; }
+@utility animate-wait { animation: wait 1.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

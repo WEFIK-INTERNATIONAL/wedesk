@@ -42,16 +42,27 @@ const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
 function dictAround(text: string, at: number): string {
   let depth = 0;
   let start = at;
-  for (; start > 0; start--) {
-    if (text.startsWith(">>", start)) depth++, start--;
-    else if (text.startsWith("<<", start) && depth-- === 0) break;
+  while (start > 0) {
+    if (text.startsWith(">>", start - 2)) {
+      depth++;
+      start -= 2;
+    } else if (text.startsWith("<<", start - 2)) {
+      start -= 2;
+      if (depth-- === 0) break;
+    } else start--;
   }
   depth = 0;
-  for (let end = start; end < text.length - 1; end++) {
-    if (text.startsWith("<<", end)) depth++, end++;
-    else if (text.startsWith(">>", end) && (end++, --depth === 0)) return text.slice(start, end + 1);
+  let end = start;
+  while (end < text.length) {
+    if (text.startsWith("<<", end)) {
+      depth++;
+      end += 2;
+    } else if (text.startsWith(">>", end)) {
+      end += 2;
+      if (--depth === 0) break;
+    } else end++;
   }
-  return text.slice(start, at + 200);
+  return text.slice(start, end);
 }
 
 async function inflate(data: Uint8Array): Promise<string> {

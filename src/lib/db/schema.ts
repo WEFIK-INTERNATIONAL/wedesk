@@ -65,7 +65,7 @@ export const shops = pgTable("shops", {
   phone: text().notNull().default(""),
   whatsapp: text().notNull().default(""),
   hours: jsonb().$type<Hours>().notNull().default([]),
-  board: text().notNull().default("yellow"), // signboard colour, see lib/look.ts
+  board: text().notNull().default("blue"), // signboard colour, see lib/look.ts
   language: text().notNull().default("en"),
   logoVersion: integer(), // null when there is no logo
   rates: jsonb().$type<Rates>().notNull().default(NO_RATES),

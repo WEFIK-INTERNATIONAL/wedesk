@@ -292,7 +292,13 @@ test("a file removed while its last part is still arriving leaves nothing behind
   const { shop } = await makeShop();
   const { token, ids } = await J.addFiles(shop.id, null, [meta(900)]);
   const real = storage();
-  setStorage({ ...real, put: async (k, b) => (await real.put(k, b), await J.dropFile(ids[0]!, token)) });
+  setStorage({
+    ...real,
+    put: async (key, bytes) => {
+      await real.put(key, bytes);
+      await J.dropFile(ids[0]!, token);
+    },
+  });
   await assert.rejects(J.putPart(ids[0]!, token, 0, pdf(900)), fails("draft_expired"));
   setStorage(real);
   const [draft] = await (await getDb()).select().from(jobs).where(eq(jobs.token, token));
@@ -321,8 +327,11 @@ test("two helpers cannot start the same job, and finishing can be undone", async
   const both = await Promise.all([J.moveJob(shop, job.jobId, "received", "processing"), J.moveJob(shop, job.jobId, "received", "processing")]);
   assert.deepEqual(both.sort(), [false, true]);
   assert.equal(await J.moveJob(shop, job.jobId, "processing", "ready"), true);
-  await J.saveBill(shop, job.jobId, { amount: 2400, shopNote: "", paidBy: "upi" });
-  assert.equal(await J.moveJob(shop, job.jobId, "ready", "completed"), true);
+  const bill = { amount: 2400, shopNote: "", paidBy: "upi" as const };
+  assert.equal(await J.moveJob(shop, job.jobId, "received", "completed", bill), false, "the screen was out of date");
+  assert.equal((await J.getJob(shop.id, job.jobId))!.paidBy, null, "so its payment is not recorded either");
+  assert.equal(await J.moveJob(shop, job.jobId, "ready", "completed", bill), true);
+  assert.equal((await J.getJob(shop.id, job.jobId))!.amount, 2400);
   assert.equal((await J.listQueue(shop.id)).length, 0);
   assert.ok(await J.openFile(shop.id, job.fileId), "one more copy is still possible");
   assert.equal(await J.moveJob(shop, job.jobId, "completed", "ready"), true);

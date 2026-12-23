@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { networkInterfaces } from "node:os";
-import { createSession, endSession, readSession } from "./auth";
+import { createSession, endSession, readSession } from "./auth.ts";
 
 const COOKIE = "wedesk_session";
 

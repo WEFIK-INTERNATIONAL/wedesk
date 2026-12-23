@@ -34,15 +34,6 @@ const money = z
     return paise ?? z.NEVER;
   });
 
-export const slugify = (name: string) =>
-  name
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/, "");
-
 // ---------------------------------------------------------------- accounts
 
 const email = z.string().trim().toLowerCase().max(200).pipe(z.email("Enter a valid email address."));

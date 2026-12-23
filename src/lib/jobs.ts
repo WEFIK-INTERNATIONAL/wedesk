@@ -120,10 +120,16 @@ export async function putPart(fileId: string, token: string, part: number, bytes
   return { received: part + 1, done: part + 1 === total };
 }
 
-export async function dropFile(fileId: string, token: string) {
+/** Takes a file off a draft. Returns the draft's id, so its bytes can be deleted straight away. */
+export async function dropFile(fileId: string, token: string): Promise<string | undefined> {
   const db = await getDb();
   const draft = db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.token, token), eq(jobs.status, "draft")));
-  await db.update(files).set({ removeAt: new Date() }).where(and(eq(files.id, fileId), inArray(files.jobId, draft)));
+  const [file] = await db
+    .update(files)
+    .set({ removeAt: new Date() })
+    .where(and(eq(files.id, fileId), inArray(files.jobId, draft)))
+    .returning({ jobId: files.jobId });
+  return file?.jobId;
 }
 
 // ---------------------------------------------------------------- customer: sending
@@ -417,11 +423,16 @@ export async function openFile(shopId: string, fileId: string) {
 
 // ---------------------------------------------------------------- shop: working
 
+export type PaidBy = "cash" | "upi" | "other";
+/** `paidBy: null` means the money is still owed. */
+export type Bill = { amount: number | null; shopNote: string; paidBy: PaidBy | null };
+
 /**
  * Moves a job from the status the screen was showing. If somebody else moved it first, nothing happens
  * and false comes back, so two people at the counter never print the same job twice.
+ * A bill given along with it is saved in the same step, so a finished job never loses its payment.
  */
-export async function moveJob(shop: Shop, jobId: string, from: Status, to: Exclude<Status, "draft" | "expired">): Promise<boolean> {
+export async function moveJob(shop: Shop, jobId: string, from: Status, to: Exclude<Status, "draft" | "expired">, bill?: Bill): Promise<boolean> {
   const db = await getDb();
   return db.transaction(async (tx) => {
     const [job] = await tx.select().from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.shopId, shop.id))).for("update");
@@ -437,17 +448,17 @@ export async function moveJob(shop: Shop, jobId: string, from: Status, to: Exclu
         expiresAt: open ? waitingUntil(shop, job.kind, now) : doneUntil(shop, now),
         // Taking a finished job back also takes back its payment, so the day's total stays true.
         ...(open && !isActive(from) ? { paidBy: null, paidAt: null } : {}),
+        ...(bill && { ...bill, paidAt: bill.paidBy ? now : null }),
       })
       .where(eq(jobs.id, jobId));
     await log(tx, jobId, open && !isActive(from) ? "reopened" : to);
+    if (bill?.paidBy) await log(tx, jobId, `paid_${bill.paidBy}`);
     return true;
   });
 }
 
-export type PaidBy = "cash" | "upi" | "other";
-
-/** Saves price and private note, and optionally the payment. `paidBy: null` leaves the money owed. */
-export async function saveBill(shop: Shop, jobId: string, bill: { amount: number | null; shopNote: string; paidBy?: PaidBy | null }) {
+/** Saves price and private note. Leave `paidBy` out to keep whatever payment is already recorded. */
+export async function saveBill(shop: Shop, jobId: string, bill: Omit<Bill, "paidBy"> & { paidBy?: PaidBy | null }) {
   const db = await getDb();
   const paid = bill.paidBy === undefined ? {} : { paidBy: bill.paidBy, paidAt: bill.paidBy ? new Date() : null };
   const rows = await db

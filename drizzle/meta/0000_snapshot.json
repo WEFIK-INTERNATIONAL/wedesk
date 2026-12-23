@@ -1002,7 +1002,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'yellow'"
+          "default": "'blue'"
         },
         "language": {
           "name": "language",

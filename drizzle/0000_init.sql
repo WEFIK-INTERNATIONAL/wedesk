@@ -124,7 +124,7 @@ CREATE TABLE "shops" (
 	"phone" text DEFAULT '' NOT NULL,
 	"whatsapp" text DEFAULT '' NOT NULL,
 	"hours" jsonb DEFAULT '[]'::jsonb NOT NULL,
-	"board" text DEFAULT 'yellow' NOT NULL,
+	"board" text DEFAULT 'blue' NOT NULL,
 	"language" text DEFAULT 'en' NOT NULL,
 	"logo_version" integer,
 	"rates" jsonb DEFAULT '{"bw":{"single":null,"double":null},"color":{"single":null,"double":null}}'::jsonb NOT NULL,

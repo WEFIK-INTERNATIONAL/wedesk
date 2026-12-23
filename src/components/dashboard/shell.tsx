@@ -1,0 +1,95 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useOptimistic, useTransition, type ReactNode } from "react";
+import { setSwitch } from "@/app/dashboard/actions";
+import { Icon, type IconName } from "@/components/icon";
+import { Mark } from "@/components/logo";
+
+const PAGES: { href: string; label: string; icon: IconName }[] = [
+  { href: "/dashboard", label: "Jobs", icon: "list" },
+  { href: "/dashboard/history", label: "History", icon: "history" },
+  { href: "/dashboard/services", label: "Services", icon: "tag" },
+  { href: "/dashboard/qr", label: "QR code", icon: "qr" },
+  { href: "/dashboard/settings", label: "Settings", icon: "gear" },
+];
+
+type Props = { shop: { name: string; slug: string; paused: boolean; colorOn: boolean; hasColor: boolean }; children: ReactNode };
+
+export function Shell({ shop, children }: Props) {
+  const path = usePathname();
+  return (
+    <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <aside className="flex items-center gap-3 bg-(--board) px-4 py-2.5 text-(--board-ink) lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:gap-0 lg:bg-white lg:p-0 lg:text-ink">
+        <p className="wide min-w-0 flex-1 truncate leading-tight lg:flex-none lg:bg-(--board) lg:px-5 lg:py-6 lg:text-lg lg:leading-tight lg:whitespace-normal lg:text-(--board-ink)">{shop.name}</p>
+        <nav aria-label="Main" className="hidden px-3 py-4 lg:block">
+          <ul className="space-y-1">
+            {PAGES.map((p) => (
+              <li key={p.href}>
+                <NavLink page={p} here={path === p.href} />
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <Intake shop={shop} />
+        <p className="mt-auto hidden items-center gap-2 p-5 text-xs text-soft lg:flex">
+          <Mark className="size-5" /> WeDesk
+        </p>
+      </aside>
+
+      <main className="min-w-0 pb-20 lg:pb-0">{children}</main>
+
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <ul className="grid grid-cols-5">
+          {PAGES.map((p) => (
+            <li key={p.href}>
+              <Link href={p.href} aria-current={path === p.href ? "page" : undefined} className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs text-soft aria-[current]:font-bold aria-[current]:text-ink">
+                <Icon name={p.icon} className="size-6" />
+                {p.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  );
+}
+
+function NavLink({ page, here }: { page: (typeof PAGES)[number]; here: boolean }) {
+  return (
+    <Link href={page.href} aria-current={here ? "page" : undefined} className="flex min-h-11 items-center gap-3 rounded-md px-3 font-medium hover:bg-counter aria-[current]:bg-ink aria-[current]:font-semibold aria-[current]:text-white">
+      <Icon name={page.icon} />
+      {page.label}
+    </Link>
+  );
+}
+
+/** Always in reach: the power went, the printer jammed, the colour ink is empty. */
+function Intake({ shop }: { shop: Props["shop"] }) {
+  const [, start] = useTransition();
+  const [state, show] = useOptimistic({ paused: shop.paused, colorOn: shop.colorOn });
+  const set = (what: "paused" | "colorOn", on: boolean) =>
+    start(async () => {
+      show({ ...state, [what]: on });
+      await setSwitch(what, on);
+    });
+  return (
+    <div className="flex items-center gap-4 lg:block lg:border-t lg:border-line lg:px-5 lg:py-4">
+      <label className="flex items-center justify-between gap-2.5 text-sm font-semibold lg:min-h-11">
+        <span>
+          <span className="lg:hidden">{state.paused ? "Paused" : "Open"}</span>
+          <span className="hidden lg:inline">Take new jobs</span>
+        </span>
+        <input type="checkbox" className="switch" checked={!state.paused} onChange={(e) => set("paused", !e.target.checked)} aria-label="Take new jobs" />
+      </label>
+      {(shop.hasColor || !state.colorOn) && (
+        <label className="hidden min-h-11 items-center justify-between gap-2.5 text-sm font-semibold lg:flex">
+          Offer colour prints
+          <input type="checkbox" className="switch" checked={state.colorOn} onChange={(e) => set("colorOn", e.target.checked)} />
+        </label>
+      )}
+      {state.paused && <p className="hidden rounded-md bg-pink-pale p-3 text-sm lg:mt-2 lg:block">Customers see that you are not taking new jobs. Work already sent stays in your list.</p>}
+    </div>
+  );
+}

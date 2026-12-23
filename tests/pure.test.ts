@@ -3,10 +3,12 @@ import { test } from "node:test";
 import { deflateSync } from "node:zlib";
 import { cleanName, contentDisposition, downloadName, sniff } from "../src/lib/files.ts";
 import { clock, istDate, istDayRange, nextOpening, openState, type Hours } from "../src/lib/hours.ts";
+import { dictionaries, fill, pickLocale } from "../src/lib/i18n/index.ts";
 import { BOARDS } from "../src/lib/look.ts";
 import { inspectPdf } from "../src/lib/pdf.ts";
 import { estimate, estimateAll, formatMoney, NO_RATES, pagesInRange, parseMoney, parseRange } from "../src/lib/price.ts";
-import { hoursForm, parsePhone, registerForm, serviceForm, slugify } from "../src/lib/validate.ts";
+import { slugify } from "../src/lib/slug.ts";
+import { hoursForm, parsePhone, registerForm, serviceForm } from "../src/lib/validate.ts";
 
 const bytes = (s: string) => Uint8Array.from(Buffer.from(s, "latin1"));
 
@@ -142,4 +144,20 @@ test("form input is cleaned or refused", () => {
   }
   const week = (h: unknown) => hoursForm.safeParse(Array(7).fill(h)).success;
   assert.deepEqual([week(null), week({ open: "09:00", close: "21:00" }), week({ open: "21:00", close: "09:00" }), week({ open: "9", close: "21:00" })], [true, true, false, false]);
+});
+
+test("languages: same blanks everywhere, sensible first choice", () => {
+  const blanks = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  for (const [locale, dict] of Object.entries(dictionaries)) {
+    for (const [key, english] of Object.entries(dictionaries.en)) {
+      const text = dict[key as keyof typeof dict];
+      assert.ok(text.trim(), `${locale}.${key} is empty`);
+      assert.equal(blanks(text), blanks(english), `${locale}.${key}`);
+    }
+  }
+  assert.equal(pickLocale("bn", "hi-IN,hi;q=0.9", "en"), "bn");
+  assert.equal(pickLocale(undefined, "hi-IN,en;q=0.9", "bn"), "hi");
+  assert.equal(pickLocale(undefined, "en-IN,en;q=0.9", "bn"), "bn");
+  assert.equal(pickLocale("toString", "constructor", "__proto__"), "en");
+  assert.equal(fill("{shop} is {code}", { shop: "A {code} B", code: 4821 }), "A {code} B is 4821");
 });

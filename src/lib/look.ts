@@ -14,4 +14,4 @@ export const BOARDS = {
 } as const;
 
 export type Board = keyof typeof BOARDS;
-export const boardOf = (name: string) => BOARDS[name as Board] ?? BOARDS.yellow;
+export const boardOf = (name: string) => BOARDS[name as Board] ?? BOARDS.blue;
