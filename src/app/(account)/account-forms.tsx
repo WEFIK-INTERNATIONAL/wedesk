@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Field, FormNote } from "@/components/form";
+import Link from "@/components/link";
 import { slugify } from "@/lib/slug";
 import { forgotAction, loginAction, registerAction, resetAction } from "./actions";
 
@@ -65,7 +65,11 @@ export function RegisterForm({ base, name: typed }: { base: string; name: string
         {busy ? "Opening your shop…" : "Open my shop"}
       </button>
       <p className="text-sm">
-        By opening a shop you agree to handle customers&apos; files as our{" "}
+        By opening a shop you agree to our{" "}
+        <Link className="link" href="/terms">
+          terms
+        </Link>
+        , and to handle customers&apos; files as our{" "}
         <Link className="link" href="/privacy">
           privacy page
         </Link>{" "}

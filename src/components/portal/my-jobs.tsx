@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import { useWords } from "@/components/words";
 import type { CustomerJob } from "@/lib/jobs";
 import { PAPER } from "@/lib/status";

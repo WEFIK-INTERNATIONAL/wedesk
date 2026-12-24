@@ -1,4 +1,5 @@
-import { and, asc, eq, max, sql } from "drizzle-orm";
+import { randomInt } from "node:crypto";
+import { and, asc, eq, max } from "drizzle-orm";
 import { getDb, logos, services, shops, type Service, type Shop } from "./db/index.ts";
 
 export async function findShop(slug: string): Promise<Shop | null> {
@@ -24,7 +25,8 @@ export async function saveLogo(shopId: string, logo: { type: "png" | "jpg"; byte
     else await tx.delete(logos).where(eq(logos.shopId, shopId));
     await tx
       .update(shops)
-      .set({ logoVersion: logo ? sql`coalesce(${shops.logoVersion}, 0) + 1` : null })
+      // Part of the picture's address. Drawn and not counted, because a count starts over when a logo is removed.
+      .set({ logoVersion: logo ? randomInt(1, 2 ** 31) : null })
       .where(eq(shops.id, shopId));
   });
 }

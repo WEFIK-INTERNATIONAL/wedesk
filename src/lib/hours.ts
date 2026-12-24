@@ -37,6 +37,10 @@ export function openState(hours: Hours, now = new Date()): OpenState {
   return { state: "closed", days: null, at: null, weekday: null };
 }
 
+const ANY_DAY: DayHours = { open: "07:00", close: "23:00" };
+/** Nobody is expected at the counter: outside the shop's hours, or at night if it has not set any. */
+export const asleep = (hours: Hours, now = new Date()) => openState(hours.length === 7 ? hours : Array<DayHours>(7).fill(ANY_DAY), now).state === "closed";
+
 /** When the shop can next look at a job: now if it is open, otherwise its next opening. */
 export function nextOpening(hours: Hours, now = new Date()): Date {
   const s = openState(hours, now);

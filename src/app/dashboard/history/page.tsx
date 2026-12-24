@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { day, summary, time } from "@/components/dashboard/text";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import { istDate, istDayRange } from "@/lib/hours";
 import { listHistory, totals, type PaidFilter } from "@/lib/jobs";
 import { formatMoney } from "@/lib/price";

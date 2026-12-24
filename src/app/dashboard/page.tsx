@@ -10,7 +10,7 @@ export default async function QueuePage() {
   return (
     // The open job lives in the address, so Back closes it and a reload keeps it.
     <Suspense>
-      <Queue first={jobs} link={`${base}/s/${shop.slug}`} setup={{ prices: shop.rates.bw.single !== null, hours: shop.hours.length === 7, services: services.length > 0 }} />
+      <Queue first={jobs} hours={shop.hours} link={`${base}/s/${shop.slug}`} setup={{ prices: shop.rates.bw.single !== null, hours: shop.hours.length === 7, services: services.length > 0 }} />
     </Suspense>
   );
 }

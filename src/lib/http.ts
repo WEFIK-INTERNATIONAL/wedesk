@@ -33,12 +33,15 @@ export async function limit(req: { headers: Headers }, what: string, max: number
   if (!(await allow(`${what}:${caller(req.headers)}`, max, seconds))) throw new AppError("rate_limited", 429);
 }
 
+let swept = 0;
 /**
  * Ordinary traffic also cleans up, at most once in five minutes, so files still go on time if the
  * scheduled job is late or was never set up. The scheduled job is what covers quiet hours.
  * It never fails the request it rides on: a customer's upload matters more than the sweep.
  */
 export async function sweepSometimes() {
+  if (Date.now() - swept < 300_000) return; // spares the database the same question every few seconds
+  swept = Date.now();
   try {
     if (await allow("sweep", 1, 300)) after(() => cleanup().catch((e) => console.error("Cleanup failed:", e)));
   } catch (e) {

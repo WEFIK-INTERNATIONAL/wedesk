@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import { MyJobs } from "@/components/portal/my-jobs";
 import { ServiceList } from "@/components/portal/service-list";
 import type { Say } from "@/components/words";

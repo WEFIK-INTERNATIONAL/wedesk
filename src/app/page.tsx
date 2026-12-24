@@ -1,8 +1,8 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icon";
 import { Demo } from "@/components/landing/demo";
 import { FinalBoard, NameForm, PosterPreview, YourShopProvider } from "@/components/landing/your-shop";
+import Link from "@/components/link";
 import { Logo } from "@/components/logo";
 
 export default function Home() {
@@ -71,6 +71,9 @@ export default function Home() {
           </span>
           <Link href="/privacy" className="underline-offset-4 hover:underline">
             Privacy
+          </Link>
+          <Link href="/terms" className="underline-offset-4 hover:underline">
+            Terms
           </Link>
           <Link href="/login" className="underline-offset-4 hover:underline">
             Log in

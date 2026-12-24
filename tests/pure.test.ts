@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
 import { cleanName, contentDisposition, downloadName, sniff } from "../src/lib/files.ts";
-import { clock, istDate, istDayRange, nextOpening, openState, type Hours } from "../src/lib/hours.ts";
+import { asleep, clock, istDate, istDayRange, nextOpening, openState, type Hours } from "../src/lib/hours.ts";
 import { dictionaries, fill, pickLocale } from "../src/lib/i18n/index.ts";
 import { BOARDS } from "../src/lib/look.ts";
+import { pace } from "../src/lib/pace.ts";
 import { inspectPdf } from "../src/lib/pdf.ts";
 import { estimate, estimateAll, formatMoney, NO_RATES, pagesInRange, parseMoney, parseRange } from "../src/lib/price.ts";
 import { slugify } from "../src/lib/slug.ts";
@@ -93,6 +94,21 @@ test("opening hours follow Indian time", () => {
   assert.equal(istDayRange("'; --"), null);
   assert.equal(clock("21:05"), "9:05 pm");
   assert.equal(clock("00:00"), "12:00 am");
+});
+
+test("pages ask less often the longer nothing happens", () => {
+  const minutes = (n: number) => n * 60_000;
+  const wait = (quiet: number) => pace(quiet, 12_000, 30_000);
+  assert.deepEqual([0, 5, 10, 60, 600].map((m) => wait(minutes(m))), [12_000, 12_000, 20_000, 30_000, 30_000]);
+  assert.equal(pace(-5000, 12_000, 30_000), 12_000, "a clock that was set back does not make it hurry");
+});
+
+test("a shop sleeps outside its hours, or at night when it has not set any", () => {
+  const day = { open: "09:00", close: "21:00" };
+  const at = (s: string) => new Date(`2026-12-23T${s}:00+05:30`);
+  const week: Hours = [day, day, day, day, day, day, null];
+  assert.deepEqual([asleep(week, at("08:59")), asleep(week, at("09:00")), asleep(week, at("21:00"))], [true, false, true]);
+  assert.deepEqual([asleep([], at("06:59")), asleep([], at("07:00")), asleep([], at("22:59")), asleep([], at("23:00"))], [true, false, false, true]);
 });
 
 test("PDF page count: plain, compressed and locked files", async () => {

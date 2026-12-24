@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useOptimistic, useTransition, type ReactNode } from "react";
 import { setSwitch } from "@/app/dashboard/actions";
 import { Icon, type IconName } from "@/components/icon";
+import Link from "@/components/link";
 import { Mark } from "@/components/logo";
 
 const PAGES: { href: string; label: string; icon: IconName }[] = [

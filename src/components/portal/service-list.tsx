@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
+import Link from "@/components/link";
 import { useWords, type Say } from "@/components/words";
 import type { Service } from "@/lib/db";
 import { formatMoney } from "@/lib/price";

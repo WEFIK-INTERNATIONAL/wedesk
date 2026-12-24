@@ -338,6 +338,49 @@ test("two helpers cannot start the same job, and finishing can be undone", async
   assert.equal((await J.getJob(shop.id, job.jobId))!.paidBy, null, "undo takes the payment back too");
 });
 
+test("an open list is only sent again when something on it has changed", async () => {
+  const { shop } = await makeShop();
+  const other = await makeShop();
+  const db = await getDb();
+  let last = await J.queueStamp(shop.id);
+  /** Does what happened change the list's fingerprint? */
+  const changed = async (open?: string) => {
+    const now = await J.queueStamp(shop.id, open);
+    const different = now !== last;
+    last = now;
+    return different;
+  };
+  assert.equal(await changed(), false);
+  await sendJob(other.shop.id);
+  assert.equal(await changed(), false, "another shop's work is not news");
+
+  const job = await sendJob(shop.id);
+  assert.equal(await changed(), true, "a new job");
+  assert.equal(await changed(), false);
+  await J.moveJob(shop, job.jobId, "received", "processing");
+  assert.equal(await changed(), true, "a new status");
+  await J.saveBill(shop, job.jobId, { amount: 500, shopNote: "" });
+  assert.equal(await changed(), true, "a new price");
+  await J.customerDelete(job.token);
+  assert.equal(await changed(), true, "the customer deleted the file");
+
+  const second = await sendJob(shop.id);
+  assert.equal(await changed(), true);
+  await db.update(jobs).set({ expiresAt: sql`now() + interval '300 milliseconds'` }).where(eq(jobs.id, second.jobId));
+  assert.equal(await changed(), true);
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(await changed(), true, "a file ran out of time, although nothing was written");
+
+  // A finished job left open on the screen is still watched, or a second helper would take the money twice.
+  await J.moveJob(shop, job.jobId, "processing", "completed");
+  assert.equal(await changed(job.jobId), true);
+  await J.saveBill(shop, job.jobId, { amount: 500, shopNote: "", paidBy: "cash" });
+  assert.equal(await changed(job.jobId), true, "paid on the other screen");
+  const mine = await J.queueStamp(shop.id);
+  const theirs = await sendJob(other.shop.id);
+  assert.equal(await J.queueStamp(shop.id, theirs.jobId), mine, "another shop's job cannot be watched");
+});
+
 test("money is counted on the day it is handed over", async () => {
   const { shop } = await makeShop();
   const today = istDayRange(istDate())!;
@@ -358,6 +401,19 @@ test("money is counted on the day it is handed over", async () => {
   assert.equal((await J.totals(shop.id, yesterday)).due, 0);
   assert.equal((await J.listHistory(shop.id, today, {})).length, 2);
   assert.equal((await J.listHistory(shop.id, today, { q: cash.code })).length, 1);
+});
+
+test("a new logo always has a new address, because the old one is cached for a year", async () => {
+  const { shop } = await makeShop();
+  const version = async (bytes: Uint8Array | null) => {
+    await S.saveLogo(shop.id, bytes && { type: "png", bytes });
+    return (await S.findShop(shop.slug))!.logoVersion;
+  };
+  const versions = [await version(Uint8Array.of(1)), await version(Uint8Array.of(2))];
+  assert.equal(await version(null), null);
+  versions.push(await version(Uint8Array.of(3)));
+  assert.equal(new Set(versions).size, 3, `${versions}`);
+  assert.deepEqual([...(await S.getLogo(shop.slug))!.bytes], [3]);
 });
 
 test("services: hiding, ordering, requesting", async () => {

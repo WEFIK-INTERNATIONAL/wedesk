@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 
 /** The narrow signboard on every page after the first. */
 export function PortalHeader({ slug, name, back, title }: { slug: string; name: string; back: string; title: string }) {

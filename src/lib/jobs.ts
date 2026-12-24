@@ -382,6 +382,21 @@ async function views(where: SQL | undefined, order: SQL, limit: number): Promise
 export const listQueue = (shopId: string) =>
   views(and(eq(jobs.shopId, shopId), inArray(jobs.status, ACTIVE)), asc(jobs.submittedAt), 300);
 
+/**
+ * A fingerprint of everything the open list shows, and of the job on the screen even if it is finished.
+ * The database works it out, so asking about a list that has not changed costs a few bytes and not all its rows.
+ */
+export async function queueStamp(shopId: string, openId?: string): Promise<string> {
+  const db = await getDb();
+  const row = sql`${jobs}::text || (${jobs.expiresAt} <= now())::text || coalesce(${files}::text, '')`;
+  const [found] = await db
+    .select({ stamp: sql<string>`md5(coalesce(string_agg(${row}, '' order by ${jobs.id}, ${files.id}), ''))` })
+    .from(jobs)
+    .leftJoin(files, eq(files.jobId, jobs.id))
+    .where(and(eq(jobs.shopId, shopId), or(inArray(jobs.status, ACTIVE), openId ? eq(jobs.id, openId) : undefined)));
+  return found!.stamp;
+}
+
 /** Finds jobs of any status by number, file, service, customer or internal id. */
 export function searchJobs(shopId: string, q: string) {
   const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;

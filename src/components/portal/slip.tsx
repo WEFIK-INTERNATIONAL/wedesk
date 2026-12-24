@@ -1,16 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import { useWords, type Say } from "@/components/words";
 import type { CustomerJob } from "@/lib/jobs";
+import { pace } from "@/lib/pace";
 import { formatMoney } from "@/lib/price";
 import { PAPER, isActive } from "@/lib/status";
 import { remember } from "./memory";
 import { statusText } from "./status-text";
 
-const EVERY = 15_000;
 const HEX = { white: "#ffffff", yellow: "#ffd42a", blue: "#8ec5ff", green: "#5fd98b", pink: "#ffb3c0", grey: "#cfd5dc" };
 
 function printText(say: Say, f: { color: boolean; duplex: boolean; copies: number; range: string | null }): string {
@@ -32,22 +32,32 @@ export function Slip({ slug, shop, token, first, fresh }: Props) {
 
   useEffect(() => {
     if (!live) return;
+    const since = Date.now(); // the status last changed, or the page was opened
+    let timer: ReturnType<typeof setTimeout>;
     let stop = false;
     async function look() {
-      if (document.hidden) return;
-      const res = await fetch(`/api/s/${slug}/jobs/${token}`).catch(() => null);
+      clearTimeout(timer);
+      if (document.hidden) return; // coming back to the page asks at once
+      const res = await fetch(`/api/s/${slug}/jobs/${token}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+      const news = res?.ok ? ((await res.json().catch(() => null)) as CustomerJob | null) : null;
       if (stop) return;
-      setOffline(!res?.ok);
-      if (res?.ok) setJob(await res.json());
+      setOffline(!news);
+      if (news) setJob(news);
+      wait();
     }
-    const timer = setInterval(look, EVERY);
+    // Every 15 seconds for somebody at the counter, every few minutes for a page left open all day.
+    function wait() {
+      clearTimeout(timer);
+      timer = setTimeout(look, pace(Date.now() - since, 15_000, 300_000));
+    }
+    wait();
     document.addEventListener("visibilitychange", look);
     return () => {
       stop = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", look);
     };
-  }, [live, slug, token]);
+  }, [live, job.status, slug, token]);
 
   async function share() {
     const url = `${location.origin}${location.pathname}`;

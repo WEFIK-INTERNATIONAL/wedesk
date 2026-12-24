@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 
 export function PosterBar({ size }: { size: "a4" | "a5" }) {
   return (

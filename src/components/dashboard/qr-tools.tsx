@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import { Qr, qrModules, qrPath } from "@/components/qr";
 
 function download(blob: Blob, name: string) {

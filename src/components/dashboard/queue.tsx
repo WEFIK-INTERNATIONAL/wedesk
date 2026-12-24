@@ -1,26 +1,30 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JobAnswer } from "@/app/dashboard/actions";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import { Qr } from "@/components/qr";
+import { asleep, type Hours } from "@/lib/hours";
 import type { JobDetail, JobView } from "@/lib/jobs";
+import { pace } from "@/lib/pace";
 import { formatMoney } from "@/lib/price";
 import { ACTIVE, isActive, PAPER, shopLabel, type Status } from "@/lib/status";
 import { allowSound, chime } from "./chime";
 import { JobPanel, type Undo } from "./job-panel";
 import { span, summary } from "./text";
 
-const EVERY = 12_000;
-const EVERY_HIDDEN = 30_000;
+// How often the list asks for news: at most, during opening hours, and while the shop is asleep.
+const BUSY = 12_000;
+const QUIET = 30_000;
+const ASLEEP = 300_000;
 const SOUND = "wedesk:sound";
 
 type Setup = { prices: boolean; hours: boolean; services: boolean };
-type Props = { first: JobView[]; link: string; setup: Setup };
+type Props = { first: JobView[]; hours: Hours; link: string; setup: Setup };
 
-export function Queue({ first, link, setup }: Props) {
+export function Queue({ first, hours, link, setup }: Props) {
   const router = useRouter();
   const openId = useSearchParams().get("job");
   const [jobs, setJobs] = useState(first);
@@ -34,6 +38,8 @@ export function Queue({ first, link, setup }: Props) {
   const [undo, setUndo] = useState<Undo | null>(null);
   const [now, setNow] = useState<number | null>(null);
   const seen = useRef(new Set(first.map((j) => j.id)));
+  const stamp = useRef(""); // the server's fingerprint of the list on the screen
+  const stirred = useRef(0); // when the list last changed or somebody last touched this page
   const search = useRef<HTMLInputElement>(null);
 
   // ---------------------------------------------------------------- the open job
@@ -59,12 +65,16 @@ export function Queue({ first, link, setup }: Props) {
   // ---------------------------------------------------------------- keeping up to date
 
   const refresh = useCallback(async () => {
-    const res = await fetch("/api/queue").catch(() => null);
+    const open = new URLSearchParams(location.search).get("job") ?? "";
+    const res = await fetch(`/api/queue?stamp=${stamp.current}&open=${open}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
     if (res?.status === 401) return router.replace("/login");
+    const news = res?.status === 200 ? ((await res.json().catch(() => null)) as { stamp: string; jobs: JobView[] } | null) : null;
     setNow(Date.now());
-    setLost(!res?.ok);
-    if (!res?.ok) return;
-    const list = ((await res.json()) as { jobs: JobView[] }).jobs;
+    setLost(!news && res?.status !== 204);
+    if (!news) return; // 204: nothing has changed
+    const list = news.jobs;
+    stamp.current = news.stamp;
+    stirred.current = Date.now();
     const arrived = list.filter((j) => !seen.current.has(j.id));
     arrived.forEach((j) => seen.current.add(j.id));
     setJobs(list);
@@ -76,31 +86,41 @@ export function Queue({ first, link, setup }: Props) {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+    let asked = Date.now();
     let here = true;
-    const again = () => {
-      timer = setTimeout(
-        async () => {
-          await refresh();
-          if (here) again(); // or it would go on asking after the page was left
-        },
-        document.hidden ? EVERY_HIDDEN : EVERY,
-      );
-    };
-    const back = () => {
-      if (!document.hidden) void refresh();
-    };
-    again();
-    document.addEventListener("visibilitychange", back);
+    stirred.current = asked;
+
+    async function ask() {
+      clearTimeout(timer);
+      asked = Date.now();
+      await refresh().catch(() => {}); // whatever went wrong, the list must not quietly stop asking
+      clearTimeout(timer); // of a second question asked meanwhile
+      if (!here) return; // or it would go on asking after the page was left
+      const longest = asleep(hours) ? ASLEEP : QUIET;
+      timer = setTimeout(ask, document.hidden ? longest : pace(Date.now() - stirred.current, BUSY, longest));
+    }
+    /** Somebody is at the screen again: look now, and not at the end of a long pause. */
+    function stir() {
+      if (document.hidden) return;
+      stirred.current = Date.now();
+      if (Date.now() - asked > BUSY) void ask();
+    }
+    timer = setTimeout(ask, BUSY);
+    document.addEventListener("visibilitychange", stir);
+    addEventListener("pointerdown", stir);
+    addEventListener("keydown", stir);
     addEventListener("pointerdown", allowSound, { once: true });
     addEventListener("keydown", allowSound, { once: true });
     return () => {
       here = false;
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", back);
+      document.removeEventListener("visibilitychange", stir);
+      removeEventListener("pointerdown", stir);
+      removeEventListener("keydown", stir);
       removeEventListener("pointerdown", allowSound);
       removeEventListener("keydown", allowSound);
     };
-  }, [refresh]);
+  }, [refresh, hours]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the clock and this setting exist only in the browser
@@ -159,13 +179,17 @@ export function Queue({ first, link, setup }: Props) {
     let stop = false;
     const timer = setTimeout(async () => {
       const res = await fetch(`/api/queue?q=${encodeURIComponent(text)}`).catch(() => null);
-      if (!stop && res?.ok) setFound({ q: text, jobs: (await res.json()).jobs });
+      const body = res?.ok ? ((await res.json().catch(() => null)) as { jobs: JobView[] } | null) : null;
+      if (stop || !body) return;
+      setFound({ q: text, jobs: body.jobs });
+      // The number at the counter can be newer than the list.
+      if (body.jobs.some((j) => isActive(j.status) && !seen.current.has(j.id))) void refresh();
     }, 250);
     return () => {
       stop = true;
       clearTimeout(timer);
     };
-  }, [text]);
+  }, [text, refresh]);
 
   useEffect(() => {
     function key(e: KeyboardEvent) {

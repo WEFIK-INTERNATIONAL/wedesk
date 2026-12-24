@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { changeStatus, deleteFiles, finishJob, updateBill, type JobAnswer } from "@/app/dashboard/actions";
 import { Icon } from "@/components/icon";
 import { formatBytes } from "@/lib/files";
 import type { JobDetail, JobView, PaidBy } from "@/lib/jobs";
 import { ACTIVE, isActive, PAPER, shopLabel, type Status } from "@/lib/status";
-import { printFile } from "./print-file";
+import { fetchFile, forgetFile, printFile } from "./print-file";
 import { day, EVENTS, span, time } from "./text";
 
 export type Undo = { id: string; text: string; run: () => Promise<unknown> };
@@ -69,6 +69,8 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
     });
   }
 
+  const notOpened = (e: unknown) => setNotice(e instanceof Error && e.message.length < 80 ? e.message : "The file could not be opened. Try again.");
+
   async function print(file: JobView["files"][number]) {
     setNotice("");
     try {
@@ -76,7 +78,7 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
       // Printing is starting on the job. One click less, and the other screen sees it at once.
       if (job.status === "received") move("processing");
     } catch (e) {
-      setNotice(e instanceof Error && e.message.length < 80 ? e.message : "The file could not be opened. Try again.");
+      notOpened(e);
     }
   }
 
@@ -162,7 +164,8 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
         {job.files.length > 0 && (
           <ul className="space-y-3">
             {job.files.map((f) => (
-              <FileCard key={f.id} file={f} onPrint={() => print(f)} onDelete={() => run(() => deleteFiles(job.id, f.id))} busy={busy} />
+              // A new card once the file is gone, so that nothing of it stays in this tab's memory.
+              <FileCard key={`${f.id} ${f.gone}`} file={f} onPrint={() => print(f)} onFail={notOpened} onDelete={() => run(() => deleteFiles(job.id, f.id))} busy={busy} />
             ))}
           </ul>
         )}
@@ -225,14 +228,20 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
   );
 }
 
-function FileCard({ file: f, onPrint, onDelete, busy }: { file: JobView["files"][number]; onPrint: () => void; onDelete: () => void; busy: boolean }) {
-  const [look, setLook] = useState(false);
+type FileProps = { file: JobView["files"][number]; onPrint: () => void; onFail: (e: unknown) => void; onDelete: () => void; busy: boolean };
+function FileCard({ file: f, onPrint, onFail, onDelete, busy }: FileProps) {
+  const [look, setLook] = useState<Blob | null>(null);
+  const [opening, setOpening] = useState(false);
   const src = `/api/files/${f.id}`;
+  useEffect(() => () => forgetFile(f.id), [f.id]);
 
   /** Beside the job on a computer. In its own tab on a phone, where browsers cannot show a PDF inside a page. */
-  function view() {
-    if (f.type !== "pdf" || (navigator.pdfViewerEnabled && matchMedia("(min-width: 1024px)").matches)) setLook(!look);
-    else window.open(src, "_blank", "noopener");
+  async function view() {
+    if (look) return setLook(null);
+    if (f.type === "pdf" && !(navigator.pdfViewerEnabled && matchMedia("(min-width: 1024px)").matches)) return void window.open(src, "_blank", "noopener");
+    setOpening(true);
+    await fetchFile(f.id).then(setLook, onFail);
+    setOpening(false);
   }
 
   return (
@@ -276,9 +285,9 @@ function FileCard({ file: f, onPrint, onDelete, busy }: { file: JobView["files"]
               <Icon name="print" />
               Print
             </button>
-            <button type="button" className="btn btn-line" onClick={view} aria-expanded={look}>
+            <button type="button" className="btn btn-line" onClick={view} disabled={opening} aria-expanded={look !== null}>
               <Icon name="eye" />
-              {look ? "Hide" : "View"}
+              {opening ? "Opening…" : look ? "Hide" : "View"}
             </button>
             <a href={`${src}?save=1`} className="btn btn-line" download>
               <Icon name="save" />
@@ -287,16 +296,24 @@ function FileCard({ file: f, onPrint, onDelete, busy }: { file: JobView["files"]
           </div>
         )}
       </div>
-      {look &&
-        !f.gone &&
-        (f.type === "pdf" ? (
-          <iframe src={`${src}#navpanes=0&view=FitH`} title={f.name} className="h-[70vh] w-full border-t border-line" />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element -- private file, must not pass through the image optimiser
-          <img src={src} alt={f.name} className="max-h-[70vh] w-full border-t border-line bg-counter object-contain" />
-        ))}
+      {look && !f.gone && <Look blob={look} pdf={f.type === "pdf"} name={f.name} />}
     </li>
   );
+}
+
+/** Shows a file that is already in this tab's memory. Its address lives only as long as it is on the screen. */
+function Look({ blob, pdf, name }: { blob: Blob; pdf: boolean; name: string }) {
+  const show = useCallback(
+    (el: HTMLIFrameElement | HTMLImageElement | null) => {
+      if (!el) return;
+      const address = URL.createObjectURL(blob);
+      el.src = pdf ? `${address}#navpanes=0&view=FitH` : address;
+      return () => URL.revokeObjectURL(address);
+    },
+    [blob, pdf],
+  );
+  // eslint-disable-next-line @next/next/no-img-element -- private file, must not pass through the image optimiser
+  return pdf ? <iframe ref={show} title={name} className="h-[70vh] w-full border-t border-line" /> : <img ref={show} alt={name} className="max-h-[70vh] w-full border-t border-line bg-counter object-contain" />;
 }
 
 /** Anything other than "one plain black and white copy" is filled in, because that is what gets printed wrong. */

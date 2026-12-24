@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { InAppNotice } from "@/components/portal/in-app-notice";
 import { LanguageSwitch } from "@/components/portal/language-switch";
 import { Words } from "@/components/words";

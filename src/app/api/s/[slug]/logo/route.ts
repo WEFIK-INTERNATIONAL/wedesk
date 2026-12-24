@@ -6,6 +6,6 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/s/[slug]
   const logo = await getLogo((await params).slug);
   if (!logo) return new Response(null, { status: 404 });
   return new Response(logo.bytes as BodyInit, {
-    headers: { "content-type": MIME[logo.type as FileType], "cache-control": "public, max-age=31536000, immutable" },
+    headers: { "content-type": MIME[logo.type as FileType], "cache-control": "public, max-age=31536000, s-maxage=31536000, immutable" },
   });
 }
