@@ -97,7 +97,7 @@ export function Queue({ first, hours, link, setup }: Props) {
       clearTimeout(timer); // of a second question asked meanwhile
       if (!here) return; // or it would go on asking after the page was left
       const longest = asleep(hours) ? ASLEEP : QUIET;
-      timer = setTimeout(ask, document.hidden ? longest : pace(Date.now() - stirred.current, BUSY, longest));
+      timer = setTimeout(ask, pace(Date.now() - stirred.current, document.hidden ? QUIET : BUSY, longest));
     }
     /** Somebody is at the screen again: look now, and not at the end of a long pause. */
     function stir() {
