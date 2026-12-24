@@ -285,7 +285,7 @@ function FileCard({ file: f, onPrint, onFail, onDelete, busy }: FileProps) {
               <Icon name="print" />
               Print
             </button>
-            <button type="button" className="btn btn-line" onClick={view} disabled={opening} aria-expanded={look !== null}>
+            <button type="button" className="btn btn-line" onClick={view} aria-busy={opening} aria-expanded={look !== null}>
               <Icon name="eye" />
               {opening ? "Opening…" : look ? "Hide" : "View"}
             </button>
