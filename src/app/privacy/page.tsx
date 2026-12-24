@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { ContactLink } from "@/components/contact-link";
+import Link from "@/components/link";
 import { Logo } from "@/components/logo";
 
 export const metadata: Metadata = { title: "Privacy", description: "What WeDesk does with customers' files and shop owners' details, and when they are deleted." };
 
 // Every sentence here describes what the code does. If you change the behaviour, change this page.
 export default function PrivacyPage() {
-  const contact = process.env.CONTACT_EMAIL;
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
       <header>
@@ -25,11 +25,11 @@ export default function PrivacyPage() {
           <ul>
             <li>Only the shop you send to can open your files. Other customers and other shops cannot. There is no public link to them.</li>
             <li>To print, we do not ask for your name, phone number or an account.</li>
-            <li>If you upload files but never send them, they are deleted after about an hour.</li>
+            <li>If you upload files but never send them, they are deleted within about two hours.</li>
             <li>If you send files and do not come, they are deleted after 12 to 72 hours, counted from when the shop next opens. The shop chooses how long. Its page tells you.</li>
             <li>After the job is finished they are deleted at once or within 48 hours. Again the shop chooses, and its page tells you.</li>
             <li>You can delete your files yourself at any time from the page with your number.</li>
-            <li>From the moment a file expires nobody can open it. It is removed from storage a few minutes later.</li>
+            <li>From the moment a file expires nobody can open it. It is removed from storage soon after, normally within the hour.</li>
             <li>The number, file names, print settings, your note and the price stay for 30 days so the shop can keep its accounts. Then they are deleted.</li>
             <li>If a PDF needs a password, tell the shop at the counter. WeDesk never asks for it.</li>
           </ul>
@@ -66,26 +66,10 @@ export default function PrivacyPage() {
         <section>
           <h2>Ask us</h2>
           <p className="mt-3">
-            To see, correct or delete what we hold about you, ask the shop first, because it holds the job.{" "}
-            {contact ? (
-              <>
-                You can also write to{" "}
-                <a className="link" href={`mailto:${contact}`}>
-                  {contact}
-                </a>
-                .
-              </>
-            ) : (
-              <>
-                You can also reach us through{" "}
-                <a className="link" href="https://www.wefik.in">
-                  wefik.in
-                </a>
-                .
-              </>
-            )}
+            To see, correct or delete what we hold about you, ask the shop first, because it holds the job.
+            You can also reach us at <ContactLink />.
           </p>
-          <p className="mt-6 text-sm text-soft">Last changed on 23 December 2026.</p>
+          <p className="mt-6 text-sm text-soft">Last changed on 24 December 2026.</p>
         </section>
       </main>
     </div>
