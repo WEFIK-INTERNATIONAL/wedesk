@@ -1,7 +1,9 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { checkEnv } from "../env.ts";
 import * as schema from "./schema.ts";
+import { SUPABASE_CA } from "./supabase-ca.ts";
 
 export * from "./schema.ts";
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -17,9 +19,11 @@ export function poolConfig(raw: string) {
   const mode = url.searchParams.get("sslmode");
   url.searchParams.delete("sslmode");
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  // Forgives a certificate pasted the way an env file writes it: in quotes, with \n spelled out.
+  const ca = process.env.DATABASE_CA?.replaceAll("\\n", "\n").replaceAll('"', "") || (/\.supabase\.com?$/.test(url.hostname) ? SUPABASE_CA : undefined);
   return {
     connectionString: url.toString(),
-    ssl: local || mode === "disable" ? false : { ca: process.env.DATABASE_CA?.replaceAll("\\n", "\n") || undefined, rejectUnauthorized: true },
+    ssl: local || mode === "disable" ? false : { ca, rejectUnauthorized: true },
     // Vercel runs many copies of the app side by side and the database counts connections, not copies.
     max: process.env.VERCEL ? 2 : 10,
     idleTimeoutMillis: 10_000,
@@ -28,6 +32,7 @@ export function poolConfig(raw: string) {
 }
 
 async function open(): Promise<Db> {
+  checkEnv();
   if (process.env.DATABASE_URL) {
     const [{ drizzle }, { Pool }] = await Promise.all([import("drizzle-orm/node-postgres"), import("pg")]);
     const pool = new Pool(poolConfig(process.env.DATABASE_URL));

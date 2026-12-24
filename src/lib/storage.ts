@@ -11,6 +11,8 @@ export type Storage = {
   get(key: string): Promise<Uint8Array>;
   /** Resolves only once the object is confirmed gone. Removing a missing object is fine. */
   remove(key: string): Promise<void>;
+  /** Resolves when the store is there and lets us in. */
+  reach(): Promise<void>;
 };
 
 function disk(root: string): Storage {
@@ -25,12 +27,13 @@ function disk(root: string): Storage {
       await rm(at(key), { force: true });
       if (await stat(at(key)).then(() => true, () => false)) throw new Error("file still on disk after delete");
     },
+    async reach() {},
   };
 }
 
 function s3(): Storage {
   const env = (name: string) => {
-    const value = process.env[name];
+    const value = process.env[name]?.trim(); // a line break copied along would break every signature
     if (!value) throw new Error(`${name} is missing. See SETUP.md.`);
     return value;
   };
@@ -43,7 +46,7 @@ function s3(): Storage {
     retries: 2,
   });
   const call = (method: string, key: string, body?: Uint8Array) =>
-    client.fetch(`${base}/${key}`, {
+    client.fetch(key ? `${base}/${key}` : base, {
       method,
       body: body as BodyInit | undefined,
       headers: body ? { "content-type": "application/octet-stream" } : undefined,
@@ -67,6 +70,10 @@ function s3(): Storage {
       if (!res.ok && res.status !== 404) throw await fail("delete", res);
       const after = await call("HEAD", key);
       if (after.status !== 404) throw new Error(`storage still answers ${after.status} after delete`);
+    },
+    async reach() {
+      const res = await call("HEAD", "");
+      if (!res.ok) throw await fail("check", res);
     },
   };
 }

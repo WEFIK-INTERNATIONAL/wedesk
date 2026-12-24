@@ -33,6 +33,7 @@ const server = createServer((req, res) => {
     const body = Buffer.concat(chunks);
     if (!signedCorrectly(req, body)) return res.writeHead(403).end("SignatureDoesNotMatch");
     const key = req.url!;
+    if (req.method === "HEAD" && key === "/storage/v1/s3/wedesk-private") return res.writeHead(200).end();
     if (req.method === "PUT") return objects.set(key, body), res.writeHead(200).end();
     if (req.method === "DELETE") {
       if (!lieAboutDeleting) objects.delete(key);
@@ -66,6 +67,17 @@ test("stores, reads and deletes with valid signatures", async () => {
   assert.equal(objects.size, 0);
   await storage().remove(key); // already gone is fine
   await assert.rejects(storage().get(key), /404/);
+});
+
+test("the setup check finds a wrong key and a wrong bucket", async () => {
+  configure(`${SECRET}\n`); // copied with a line break at the end
+  await storage().reach();
+  configure("wrong");
+  await assert.rejects(storage().reach(), /403/);
+  configure(SECRET);
+  process.env.S3_BUCKET = "no-such-bucket";
+  setStorage(undefined);
+  await assert.rejects(storage().reach(), /404/);
 });
 
 test("a delete that did not happen is an error, not a success", async () => {

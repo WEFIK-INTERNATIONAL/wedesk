@@ -13,7 +13,7 @@ const anek = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
+  metadataBase: URL.parse(process.env.APP_URL ?? "") ?? undefined,
   title: { default: "WeDesk: one QR code for your print shop's counter", template: "%s | WeDesk" },
   description: "Customers scan one QR code, send files and get a 4-digit number. Your shop sees every job in one list. No app and no phone number needed.",
   applicationName: "WeDesk",

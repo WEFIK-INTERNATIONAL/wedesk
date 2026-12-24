@@ -13,14 +13,22 @@ const REQUIRED = [
 /** WEDESK_LOCAL=1 lets a production build run on one machine with the built-in database and disk. */
 const live = () => process.env.NODE_ENV === "production" && process.env.WEDESK_LOCAL !== "1";
 
-/** Called once when the server starts. A half-configured server must not accept documents. */
-export function checkEnv() {
-  if (!live()) return;
+/** The first thing wrong with the settings, in words for whoever is entering them. null when they are complete. */
+export function settingsProblem(): string | null {
+  if (!live()) return null;
   const missing = REQUIRED.filter((name) => !process.env[name]);
-  if (missing.length) throw new Error(`WeDesk cannot start. Missing: ${missing.join(", ")}. See SETUP.md.`);
-  for (const name of ["APP_SECRET", "CRON_SECRET"]) {
-    if (process.env[name]!.length < 32) throw new Error(`${name} must be at least 32 characters. See SETUP.md.`);
-  }
+  if (missing.length) return `These settings are missing: ${missing.join(", ")}.`;
+  const short = ["APP_SECRET", "CRON_SECRET"].filter((name) => process.env[name]!.length < 32);
+  if (short.length) return `${short.join(" and ")} must have at least 32 characters.`;
+  // It goes into every printed QR code, so a slip here is expensive.
+  if (!/^https?:\/\/[^/\s]+\/?$/.test(process.env.APP_URL!)) return "APP_URL must be the whole address and nothing after it, like https://wedesk.wefik.in";
+  return null;
+}
+
+/** Stands in front of the database: a half-configured server must not accept documents. */
+export function checkEnv() {
+  const problem = settingsProblem();
+  if (problem) throw new Error(`WeDesk is not set up yet. ${problem} See SETUP.md.`);
 }
 
 export function appSecret(): string {
