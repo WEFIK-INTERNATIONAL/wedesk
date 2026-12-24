@@ -37,9 +37,11 @@ type Props = {
   /** The length of one millimetre: "1mm" on A4 paper, or a number of pixels for a picture of it. */
   unit: string;
   className?: string;
+  /** Drawn over the code. Only for a picture of the poster, never for the printed one. */
+  children?: ReactNode;
 };
 
-export function PosterSheet({ name, board, link, language, logo, unit, className = "" }: Props) {
+export function PosterSheet({ name, board, link, language, logo, unit, className = "", children }: Props) {
   const colours = boardOf(board);
   const main = (language in WORDS ? language : "en") as Locale;
   const others = (Object.keys(WORDS) as Locale[]).filter((l) => l !== main);
@@ -79,8 +81,13 @@ export function PosterSheet({ name, board, link, language, logo, unit, className
         </div>
 
         {/* Takes whatever height is left, so a long shop name never pushes the poster over the edge. */}
-        <div className="flex min-h-0 w-full flex-1 justify-center">
+        <div className="relative flex min-h-0 w-full flex-1 justify-center">
           <Qr value={link} label={`QR code for ${link}`} style={{ height: "100%", maxHeight: u(118) }} />
+          {children && (
+            <div className="absolute aspect-square" style={{ height: "100%", maxHeight: u(118) }}>
+              {children}
+            </div>
+          )}
         </div>
 
         <ol className="grid w-full grid-cols-3" style={{ gap: u(5) }}>

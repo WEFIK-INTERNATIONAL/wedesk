@@ -1,0 +1,156 @@
+/*
+  The home page's own motion. Every movement shows what its section says, once, and then the page is still:
+  a copier's light passes over the headline, the poster comes out of the printer, the shutter goes up.
+  All of it is inside one media query, so for somebody who asked for less motion each picture is simply finished.
+*/
+
+/* ------------------------------------------------ finished pictures */
+.roll { display: inline-flex; }
+.roll b { font-weight: inherit; }
+.roll b::before { content: attr(data-sign); }
+.roll i { height: 0.9em; overflow: hidden; font-style: normal; }
+.roll i::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  display: block;
+  white-space: pre;
+  line-height: 0.9em;
+  transform: translateY(calc(var(--d) * -0.9em));
+}
+
+/* Paper coming out of a printer: nothing shows above the slot, and the shadow stays free on the other sides. */
+.slot { clip-path: inset(0 -5rem -6rem); }
+
+/* Only there while they move. */
+.shutter, .fly, .leaving, .line { display: none; }
+
+.answers { interpolate-size: allow-keywords; }
+.answers details::details-content { block-size: 0; overflow: clip; }
+.answers details[open]::details-content { block-size: auto; }
+
+/* ------------------------------------------------ motion */
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* motion.tsx puts data-motion on a block that is still below the screen. */
+  .seen[data-motion="wait"] *,
+  .seen[data-motion="wait"] *::before,
+  .seen[data-motion="wait"] *::after { animation-play-state: paused !important; }
+
+  /* Hero */
+  .scan { position: relative; }
+  .scan > span { display: block; animation: scan 650ms 100ms linear backwards; }
+  .scan::after {
+    content: "";
+    position: absolute;
+    inset: -0.05em 0;
+    background: linear-gradient(to left, #fff 0.07em, rgb(255 255 255 / 0.6) 0.07em, #fff0 1.1em);
+    animation: beam 650ms 100ms linear both;
+  }
+  .print { clip-path: inset(0 -1em -0.3em); }
+  .print > span { display: block; animation: feed 550ms 550ms var(--ease-out) backwards; }
+
+  /* A tick drawn with a pen. The path is 19.8 long. */
+  .seen[data-motion] .tick path { animation: draw 380ms calc(var(--i) * 160ms + 100ms) var(--ease-out) backwards; }
+
+  .seen[data-motion] .paper { animation: feed-poster 1300ms cubic-bezier(0.3, 0.1, 0.2, 1) backwards; }
+
+  /* Time passes through the four sheets. */
+  .seen[data-motion] .sweep::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--paper-pale);
+    transform-origin: bottom;
+    animation: sweep-down 420ms calc(var(--i) * 420ms + 150ms) linear both;
+  }
+  .seen[data-motion] .sweep > svg { animation: pop 300ms calc(var(--i) * 420ms + 300ms) var(--ease-out) backwards; }
+
+  :is(.seen[data-motion], .demo) .roll i::before { animation: roll 900ms calc(var(--i) * 80ms) var(--ease-out) backwards; }
+
+  .answers details::details-content { transition: block-size 240ms var(--ease-out), content-visibility 240ms allow-discrete; }
+
+  /* Half open from the start, so it never hides the form. */
+  .seen[data-motion] .shutter {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    border-bottom: 1rem solid var(--color-ink);
+    background: repeating-linear-gradient(#aab1bb 0 2px, #dde1e6 2px 5px, #c9ced6 5px 24px, #b6bcc6 24px 27px);
+    animation: open 900ms 150ms cubic-bezier(0.6, 0, 0.25, 1) both;
+  }
+
+  /* ---------------------------------------------- the demo */
+  .fill { transform-origin: left; }
+  .demo[data-run="true"] .fill { animation: fill var(--wait) linear; }
+
+  /* The next button: a finger presses it when the demo plays, and it glows twice when the visitor has taken over. */
+  .demo [data-next] { position: relative; }
+  .demo [data-next]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: glow 1200ms 700ms ease-out 2 both;
+  }
+  .demo[data-run="true"] [data-next] { animation: press 900ms calc(var(--wait) - 900ms) ease-in-out; }
+  .demo[data-run="true"] [data-next]::after {
+    inset: calc(50% - 1.5rem) calc(50% - 1.5rem);
+    border: 3px solid var(--color-ink);
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.75);
+    animation: tap 900ms calc(var(--wait) - 900ms) both;
+  }
+
+  /* The camera finds the code, reads it, and offers the page. */
+  .finder { animation: find 450ms 300ms var(--ease-out) backwards; }
+  .line { display: block; animation: read 900ms 700ms ease-in-out both; }
+  .demo .found { position: absolute; animation: offer 300ms 1500ms var(--ease-out) backwards; }
+  .demo[data-run="true"] .found { animation: offer 300ms 1500ms var(--ease-out) backwards, press 900ms calc(var(--wait) - 900ms) ease-in-out; }
+
+  /* The file goes from the phone to the counter. A share of the whole picture, so it fits every width. */
+  .fly { --from: 11%, 42%; --over: 25%, 8%; --to: 37%, 24%; display: block; position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  .fly > span { display: block; height: 100%; transform-origin: 0 0; animation: fly 700ms cubic-bezier(0.45, 0, 0.4, 1) both; }
+
+  /* The other slips make room for the new one, and close up when it is paid. A slip and its gap are 4.7rem. */
+  .list { position: relative; }
+  .list[data-stage="new"] > li:first-child { animation: land 300ms 550ms var(--ease-out) backwards; }
+  .list[data-stage="new"] > li + li { animation: shift 350ms 450ms var(--ease-out) backwards; --by: -4.7rem; }
+  .list[data-stage="done"] > li + li { animation: shift 350ms 250ms var(--ease-out) backwards; --by: 4.7rem; }
+  .leaving { display: flex; position: absolute; inset: 0 0 auto; animation: leave 320ms ease-in forwards; }
+}
+@media screen and (max-width: 47.99rem) and (prefers-reduced-motion: no-preference) {
+  .fly { --from: 44%, 22%; --over: 30%, 40%; --to: 14%, 62%; }
+}
+@media screen and (min-width: 48rem) and (prefers-reduced-motion: no-preference) {
+  .seen[data-motion] .sweep::before { transform-origin: right; animation-name: sweep-right; }
+}
+
+@keyframes scan { from { clip-path: inset(-10% 100% -25% 0); } to { clip-path: inset(-10% -2% -25% 0); } }
+@keyframes beam { from { transform: translateX(-100%); } 88% { opacity: 1; } to { opacity: 0; } }
+@keyframes feed { from { transform: translateY(-105%); } }
+@keyframes feed-poster { from { transform: translateY(-64%); } }
+@keyframes draw { from { stroke-dasharray: 20; stroke-dashoffset: 20; } to { stroke-dasharray: 20; stroke-dashoffset: 0; } }
+@keyframes sweep-right { to { transform: scaleX(0); } }
+@keyframes sweep-down { to { transform: scaleY(0); } }
+@keyframes pop { from { transform: scale(0.5); opacity: 0; } }
+@keyframes roll { from { transform: none; } }
+@keyframes open { from { transform: translateY(-45%); } to { transform: translateY(-100%); } }
+@keyframes fill { from { transform: scaleX(0); } }
+@keyframes press { 50%, 62% { transform: scale(0.95); } }
+@keyframes tap { 0% { opacity: 0; transform: scale(1.9); } 45% { opacity: 1; transform: none; } 60% { opacity: 1; transform: scale(0.8); } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes glow { from { box-shadow: 0 0 0 0 rgb(23 24 28 / 0.55); } to { box-shadow: 0 0 0 16px rgb(23 24 28 / 0); } }
+@keyframes find { from { transform: scale(1.5); opacity: 0; } }
+@keyframes read { 0%, 100% { opacity: 0; } 12%, 88% { opacity: 1; } 0% { transform: translateY(-38px); } 50% { transform: translateY(38px); } 100% { transform: translateY(-38px); } }
+@keyframes offer { from { transform: translateY(0.75rem); opacity: 0; pointer-events: none; } }
+@keyframes fly {
+  0% { transform: translate(var(--from)) scale(0.6); opacity: 0; }
+  15% { opacity: 1; }
+  55% { transform: translate(var(--over)); }
+  85% { opacity: 1; }
+  100% { transform: translate(var(--to)); opacity: 0; }
+}
+@keyframes land { from { transform: scale(0.94); opacity: 0; } }
+@keyframes shift { from { transform: translateY(var(--by)); } }
+@keyframes leave { to { transform: translateX(2rem); opacity: 0; visibility: hidden; } }

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** A counter token with bites at the tear line, and the W from our own typeface. */
 export function Mark({ className = "size-8" }: { className?: string }) {
   return (
@@ -8,11 +10,24 @@ export function Mark({ className = "size-8" }: { className?: string }) {
   );
 }
 
-export function Logo({ className = "" }: { className?: string }) {
+export function Logo({ className = "", children }: { className?: string; children?: ReactNode }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <Mark className="size-8" />
-      <span className="wide text-lg leading-none">WeDesk</span>
+      <span className="flex items-baseline gap-1.5 leading-none">
+        <span className="wide text-lg leading-none">WeDesk</span>
+        {children}
+      </span>
     </span>
+  );
+}
+
+/** The mark of the company behind WeDesk, exactly as on wefik.in. */
+export function WefikMark({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 155.41 89.43" className={className} aria-hidden="true">
+      <path fill="#a3e635" d="M116.72,89.43l-1.61-0.92L75.3,65.68L37.2,86.14c-1.91,1.02-4.28,0.16-5.08-1.85L9.34,27.6L0.28,5.05C-1.11,1.59,3-1.46,5.91,0.86L60.8,44.65L82.4,61.87l32.83,26.37L116.72,89.43z" />
+      <path fill="#51731a" d="M149.72,0.47c3.21-1.73,6.81,1.56,5.37,4.92l-13.3,31l-19.48,47.96c-0.99,2.44-4.08,3.19-6.08,1.48L91.49,64.67l-23.72-20.2L149.72,0.47z" />
+    </svg>
   );
 }

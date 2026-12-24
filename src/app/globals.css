@@ -236,7 +236,7 @@
   .switch:checked::after { transform: translateX(1.25rem); }
 }
 
-/* ------------------------------------------------ motion: four moments, nothing else */
+/* ------------------------------------------------ motion: four moments, nothing else. The home page has its own, in landing.module.css */
 @keyframes slip-out {
   from { transform: translateY(-46%); clip-path: inset(46% -20px -40px -20px); }
   to { transform: none; clip-path: inset(0 -20px -40px -20px); }
