@@ -9,6 +9,9 @@ import { PAPER } from "@/lib/status";
 import { recall, forget } from "./memory";
 import { statusText } from "./status-text";
 
+/** Cancelled, or collected and its files deleted since. Regular customers should not scroll past last week's numbers. */
+const over = (job: CustomerJob) => ["cancelled", "expired"].includes(job.status) || (job.status === "completed" && Date.parse(job.expiresAt) < Date.now());
+
 /** Somebody who scans the code a second time wants to know about the first time. */
 export function MyJobs({ slug }: { slug: string }) {
   const { say } = useWords();
@@ -25,7 +28,7 @@ export function MyJobs({ slug }: { slug: string }) {
           return res?.ok ? { ...((await res.json()) as CustomerJob), token } : null;
         }),
     ).then((found) => {
-      if (live) setJobs(found.filter((j) => j !== null && !["cancelled", "expired"].includes(j.status)) as typeof jobs);
+      if (live) setJobs(found.filter((j) => j !== null && !over(j)) as typeof jobs);
     });
     return () => {
       live = false;

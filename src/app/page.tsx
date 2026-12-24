@@ -3,7 +3,7 @@ import { Icon } from "@/components/icon";
 import { Demo } from "@/components/landing/demo";
 import css from "@/components/landing/landing.module.css";
 import { Roll, Seen } from "@/components/landing/motion";
-import { FinalBoard, NameForm, PosterPreview, YourShopProvider } from "@/components/landing/your-shop";
+import { FinalBoard, NameForm, PosterPreview, StartBar, YourShopProvider } from "@/components/landing/your-shop";
 import Link from "@/components/link";
 import { Logo, WefikMark } from "@/components/logo";
 
@@ -27,7 +27,7 @@ export default function Home() {
           <a href="#questions" className="btn btn-quiet hidden sm:inline-flex">
             Questions
           </a>
-          <Link href="/login" className="btn btn-quiet">
+          <Link href="/login" className="btn btn-quiet shrink-0 whitespace-nowrap">
             Log in
           </Link>
           <Link href="/register" className="btn hidden sm:inline-flex">
@@ -81,22 +81,23 @@ export default function Home() {
         <Questions />
         <FinalBoard />
       </main>
+      <StartBar />
 
       <footer className="bg-ink px-4 py-10 text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 text-sm">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 text-sm">
           <span className="mr-auto flex">
             <Logo />
           </span>
-          <Link href="/privacy" className="underline-offset-4 hover:underline">
+          <Link href="/privacy" className="py-2.5 underline-offset-4 hover:underline">
             Privacy
           </Link>
-          <Link href="/terms" className="underline-offset-4 hover:underline">
+          <Link href="/terms" className="py-2.5 underline-offset-4 hover:underline">
             Terms
           </Link>
-          <Link href="/login" className="underline-offset-4 hover:underline">
+          <Link href="/login" className="py-2.5 underline-offset-4 hover:underline">
             Log in
           </Link>
-          <a href="https://www.wefik.in" rel="noopener" className="group inline-flex items-center gap-2">
+          <a href="https://www.wefik.in" rel="noopener" className="group inline-flex items-center gap-2 py-2.5">
             <span className="text-white/75">A product by</span>
             <span className="inline-flex items-center gap-1.5 font-semibold underline-offset-4 group-hover:underline">
               <WefikMark className="h-3 transition-transform duration-200 group-hover:-translate-y-0.5" />
@@ -211,7 +212,7 @@ function FileLife() {
             </li>
           ))}
         </ol>
-        <p className="mt-6 max-w-2xl text-sm text-soft">WeDesk cannot delete a file that you save on your own computer. Print from the job instead, and nothing is left behind.</p>
+        <p className="mt-6 max-w-2xl text-sm text-soft">WeDesk cannot delete a file that you save on your own phone or computer. It is safer to print straight from the job.</p>
       </Seen>
     </section>
   );
@@ -258,8 +259,9 @@ function DayEnd() {
 function Questions() {
   const list = [
     ["Do customers need an app or an account?", "No. The code opens a web page. They pick a file, choose copies and colour, and get a number. They do not type a name or a phone number to print."],
-    ["What do I need?", "The computer or phone you already use, with internet and a browser such as Chrome. Your printer stays as it is."],
-    ["Does it print by itself?", "No. You press Print and your computer's normal print window opens. Nothing reaches your printer without you."],
+    ["Can I run my shop from a phone?", "Yes. The job list, printing, prices and the day's total all work on a phone. If you like, your phone tells you about every new job, even when it is locked."],
+    ["What do I need?", "The phone or computer you already use, with internet and a browser such as Chrome. Your printer stays as it is."],
+    ["Does it print by itself?", "No. You press Print. On a computer the normal print window opens. On a phone the share menu opens, and you choose your printer there."],
     ["Which files can they send?", "PDF, JPG and PNG, up to 10 MB each and five files at a time."],
     ["What about files with a password, like e-\u2060Aadhaar?", "WeDesk marks the file as locked and asks the customer to tell you the password at the counter. The password is never stored."],
     [

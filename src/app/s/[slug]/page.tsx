@@ -60,6 +60,11 @@ export default async function ShopPage({ params }: PageProps<"/s/[slug]">) {
           <SendSlip slug={slug} shop={shop} say={say} />
         )}
 
+        <Link href={`/s/${slug}/track`} className="btn btn-line -mt-4 w-full">
+          <Icon name="search" />
+          {say("check_number")}
+        </Link>
+
         {services.length > 0 && (
           <section aria-labelledby="services">
             <h2 id="services" className="mb-3 text-xl">
@@ -68,11 +73,6 @@ export default async function ShopPage({ params }: PageProps<"/s/[slug]">) {
             <ServiceList slug={slug} services={services.map(({ id, name, category, govtFee, shopFee, feeFrom }) => ({ id, name, category, govtFee, shopFee, feeFrom }))} />
           </section>
         )}
-
-        <Link href={`/s/${slug}/track`} className="btn btn-line w-full">
-          <Icon name="search" />
-          {say("check_number")}
-        </Link>
 
         <FindUs shop={shop} say={say} />
         <Care shop={shop} say={say} />

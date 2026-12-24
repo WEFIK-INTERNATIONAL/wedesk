@@ -17,11 +17,11 @@ export function LoginForm({ wasReset }: { wasReset: boolean }) {
       <button className="btn btn-big w-full" disabled={busy}>
         {busy ? "Logging in…" : "Log in"}
       </button>
-      <p className="flex flex-wrap justify-between gap-3 text-sm">
-        <Link className="link" href="/forgot">
+      <p className="-my-2.5 flex flex-wrap justify-between gap-x-3 text-sm">
+        <Link className="link py-2.5" href="/forgot">
           Forgot your password?
         </Link>
-        <Link className="link" href="/register">
+        <Link className="link py-2.5" href="/register">
           Open a new shop
         </Link>
       </p>
@@ -33,32 +33,56 @@ export function RegisterForm({ base, name: typed }: { base: string; name: string
   const [state, action, busy] = useActionState(registerAction, null);
   const [name, setName] = useState(typed);
   const [slug, setSlug] = useState<string | null>(null); // null while it still follows the name
+  const [changing, setChanging] = useState(false);
   const link = slug ?? slugify(name);
+  // A name in Hindi or Bengali gives no link, and one that is taken needs another.
+  const byHand = changing || Boolean(state?.errors.slug) || (name.trim() !== "" && !link);
+  const address = (
+    <span className="font-semibold [overflow-wrap:anywhere] text-ink">
+      {base}/s/{link || "your-shop"}
+    </span>
+  );
   return (
     <form action={action} className="space-y-5">
       <h1 className="text-2xl">Open your shop on WeDesk</h1>
       <FormNote error={state?.errors.form} />
       <Field label="Shop name" name="shopName" required maxLength={60} autoComplete="organization" value={name} onChange={(e) => setName(e.target.value)} error={state?.errors.shopName} />
-      <Field
-        label="Your shop's link"
-        name="slug"
-        required
-        maxLength={40}
-        autoCapitalize="none"
-        spellCheck={false}
-        value={link}
-        onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
-        error={state?.errors.slug}
-        hint={
-          <>
-            <span className="font-semibold [overflow-wrap:anywhere] text-ink">
-              {base}/s/{link || "your-shop"}
-            </span>
-            <br />
-            Your QR code will point here, so it cannot be changed later.
-          </>
-        }
-      />
+      {byHand ? (
+        <Field
+          label="Your shop's link"
+          name="slug"
+          required
+          maxLength={40}
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoFocus={changing}
+          value={link}
+          onChange={(e) => {
+            setChanging(true); // keeps the field while it is empty for a moment
+            setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"));
+          }}
+          error={state?.errors.slug}
+          hint={
+            <>
+              {address}
+              <br />
+              Your QR code will point here, so it cannot be changed later.
+            </>
+          }
+        />
+      ) : (
+        <div className="flex items-start justify-between gap-3 rounded-md bg-counter py-2 pr-1 pl-3 text-sm">
+          <input type="hidden" name="slug" value={link} />
+          <p className="py-1">
+            Your shop&apos;s link, for good: {address}
+          </p>
+          <button type="button" className="btn btn-quiet px-3 text-sm underline underline-offset-3" onClick={() => setChanging(true)}>
+            Change
+          </button>
+        </div>
+      )}
       <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={state?.values?.email} error={state?.errors.email} hint="For logging in. Customers do not see it." />
       <Field label="Password" name="password" type="password" autoComplete="new-password" required minLength={8} error={state?.errors.password} hint="At least 8 characters." />
       <button className="btn btn-big w-full" disabled={busy}>
@@ -75,9 +99,9 @@ export function RegisterForm({ base, name: typed }: { base: string; name: string
         </Link>{" "}
         promises them.
       </p>
-      <p className="text-sm">
+      <p className="-my-2.5 text-sm">
         Already have a shop?{" "}
-        <Link className="link" href="/login">
+        <Link className="link inline-block py-2.5" href="/login">
           Log in
         </Link>
       </p>
@@ -95,8 +119,8 @@ export function ForgotForm() {
       <button className="btn btn-big w-full" disabled={busy}>
         {busy ? "Sending…" : "Send me a link"}
       </button>
-      <p className="text-sm">
-        <Link className="link" href="/login">
+      <p className="-my-2.5 text-sm">
+        <Link className="link inline-block py-2.5" href="/login">
           Back to log in
         </Link>
       </p>

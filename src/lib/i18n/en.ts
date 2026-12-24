@@ -87,7 +87,7 @@ export const en = {
   about_price: "About {price}",
   price_confirm: "The shop confirms the final price.",
   price_later: "The shop will tell you the price.",
-  send_to: "Send to {shop}",
+  send: "Send",
   sending: "Sending…",
   sends_after: "Sends when the upload is done, {percent}%",
 

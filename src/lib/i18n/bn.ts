@@ -89,7 +89,7 @@ export const bn: Dict = {
   about_price: "প্রায় {price}",
   price_confirm: "ঠিক দাম দোকান বলবে।",
   price_later: "দাম দোকান বলবে।",
-  send_to: "{shop}-এ পাঠান",
+  send: "পাঠান",
   sending: "পাঠানো হচ্ছে…",
   sends_after: "আপলোড শেষ হলেই চলে যাবে, {percent}%",
 

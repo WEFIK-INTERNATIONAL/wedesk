@@ -82,18 +82,18 @@ export function Slip({ slug, shop, token, first, fresh }: Props) {
   const price = job.amount !== null ? formatMoney(job.amount) : job.estimate !== null ? say("about_price", { price: formatMoney(job.estimate) }) : null;
 
   return (
-    <main className={`paper-${paper} flex-1 px-4 pt-6 pb-12`}>
+    <main className={`paper-${paper} flex-1 px-4 pt-6 pb-12 short:pt-3`}>
       {/* The page behind the slip, and the phone's own top bar. */}
       <style>{`html{background:${HEX[paper]};transition:background-color .5s}`}</style>
       <meta name="theme-color" content={HEX[paper]} />
       <div className="mx-auto max-w-md">
         <div className={`slip ${fresh ? "animate-slip-out" : ""}`}>
-          <div className="stub-top bg-white px-6 pt-6 pb-7 text-center">
+          <div className="stub-top bg-white px-6 pt-6 pb-7 text-center short:pt-3 short:pb-4">
             <p className="font-semibold">{shop}</p>
-            <h1 className="mt-4 text-sm font-medium text-soft">{say("your_number")}</h1>
-            <p className="digits mt-2 text-[clamp(5rem,27vw,8rem)]">{job.code}</p>
+            <h1 className="mt-4 text-sm font-medium text-soft short:mt-1">{say("your_number")}</h1>
+            <p className="digits mt-2 text-[clamp(4.5rem,min(24vw,27vh),8rem)]">{job.code}</p>
           </div>
-          <div className="stub-bottom perforated-top bg-white px-6 py-6">
+          <div className="stub-bottom perforated-top bg-white px-6 py-6 short:pt-4">
             <div role="status" className="text-center">
               <p className="inline-block rounded-md bg-(--paper) px-4 py-2 text-xl font-bold transition-colors duration-500">{statusText(say, job.kind, job.status)}</p>
               {job.status === "received" && <p className="mt-2 font-semibold">{job.kind === "print" ? ahead : say("service_next")}</p>}

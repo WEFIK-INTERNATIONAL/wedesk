@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/icon";
 import { PosterSheet } from "@/components/poster-sheet";
 import { BOARDS, boardOf, type Board } from "@/lib/look";
@@ -70,6 +70,28 @@ export function PosterPreview() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** On a phone the first form is soon far away. The button comes back after the demo, and goes when the last form is in sight. */
+export function StartBar() {
+  const { typed } = useYourShop();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const demo = document.getElementById("demo")!;
+    const end = document.getElementById("shop-end")!;
+    const watch = new IntersectionObserver(() => setShown(demo.getBoundingClientRect().bottom < 0 && end.getBoundingClientRect().top > innerHeight));
+    watch.observe(demo);
+    watch.observe(end);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <form action="/register" inert={!shown} className={`dock z-20 transition-transform duration-300 sm:hidden ${shown ? "" : "translate-y-full"}`}>
+      <input type="hidden" name="shop" value={typed} />
+      <p className="p-3">
+        <button className="btn min-h-13 w-full text-lg">Open my shop</button>
+      </p>
+    </form>
   );
 }
 

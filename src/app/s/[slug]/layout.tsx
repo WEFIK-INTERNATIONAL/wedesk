@@ -24,7 +24,7 @@ export default async function ShopLayout({ children, params }: LayoutProps<"/s/[
         <InAppNotice />
         <LanguageSwitch />
         {children}
-        <footer className="mx-auto mt-auto w-full max-w-xl px-4 pt-12 pb-8 text-center text-xs text-soft">
+        <footer className="mx-auto mt-auto w-full max-w-xl px-4 pt-12 pb-8 text-center text-xs">
           <Link href="/" className="underline-offset-2 hover:underline">
             {say("made_with")}
           </Link>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useAwake } from "@/components/awake";
 import { Icon } from "@/components/icon";
 import { useWords } from "@/components/words";
 import { formatBytes } from "@/lib/files";
@@ -24,6 +25,8 @@ export function PrintForm({ shop }: { shop: Shop }) {
   const [note, setNote] = useState("");
   const [picking, setPicking] = useState(false);
   const [sending, setSending] = useState<"no" | "when-ready" | "now">("no");
+  const top = useRef<HTMLElement>(null);
+  const jump = useRef(false);
 
   const one = uploads.length === 1;
   const perFile = separate && !one;
@@ -37,9 +40,11 @@ export function PrintForm({ shop }: { shop: Shop }) {
   const percent = total ? Math.floor((sent / total) * 100) : 0;
   const allDone = uploads.length > 0 && uploads.every((u) => u.state === "done");
   const stuck = uploads.some((u) => u.state === "failed");
+  useAwake(uploads.length > 0 && !allDone && !stuck);
 
   async function pick(files: FileList | null) {
     if (!files?.length) return;
+    jump.current = !uploads.length;
     setSending("no"); // a new file needs a fresh look before it goes
     setPicking(true);
     await add([...files]);
@@ -70,6 +75,14 @@ export function PrintForm({ shop }: { shop: Shop }) {
     setSending("no");
   }
 
+  // The first files are chosen, and the next question is how to print them. On a small phone it starts below the screen.
+  const some = uploads.length > 0;
+  useEffect(() => {
+    if (!some || !jump.current) return;
+    jump.current = false;
+    top.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [some]);
+
   // They pressed Send before the upload was through: keep the promise once it is.
   const ready = sending === "when-ready" && allDone;
   useEffect(() => {
@@ -85,7 +98,9 @@ export function PrintForm({ shop }: { shop: Shop }) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pt-6 pb-40">
+    <main ref={top} className="mx-auto w-full max-w-xl -scroll-mt-24 px-4 pt-6 pb-40">
+      {/* Pulling the page down would load it again, in the middle of an upload. */}
+      <style>{"html{overscroll-behavior-y:none}"}</style>
       <div className="space-y-3">
         {uploads.length > 0 && (
           <ul className="space-y-2">
@@ -155,20 +170,22 @@ export function PrintForm({ shop }: { shop: Shop }) {
       )}
 
       {uploads.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <div className="mx-auto max-w-xl">
-            <p className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-sm" aria-live="polite">
-              {price === null ? (
-                <span className="font-semibold">{say("price_later")}</span>
-              ) : (
-                <>
-                  <strong className="text-lg">{say("about_price", { price: formatMoney(price) })}</strong>
-                  <span className="text-soft">{say("price_confirm")}</span>
-                </>
-              )}
-            </p>
-            <button type="button" className="btn btn-big w-full" onClick={press} disabled={sending !== "no" || stuck}>
-              {stuck ? say("upload_failed") : sending === "now" ? say("sending") : sending === "when-ready" ? say("sends_after", { percent }) : say("send_to", { shop: shop.name })}
+        <div className="dock z-10">
+          <div className="mx-auto flex max-w-xl items-center gap-4 px-4 py-3">
+            {sending === "no" && (
+              <p className="min-w-0 flex-1 text-sm leading-tight" aria-live="polite">
+                {price === null ? (
+                  <span className="font-semibold">{say("price_later")}</span>
+                ) : (
+                  <>
+                    <strong className="block text-lg">{say("about_price", { price: formatMoney(price) })}</strong>
+                    <span className="text-soft">{say("price_confirm")}</span>
+                  </>
+                )}
+              </p>
+            )}
+            <button type="button" className="btn btn-big flex-[1.2]" onClick={press} disabled={sending !== "no" || stuck}>
+              {stuck ? say("upload_failed") : sending === "now" ? say("sending") : sending === "when-ready" ? say("sends_after", { percent }) : say("send")}
             </button>
           </div>
         </div>
@@ -338,6 +355,8 @@ function Settings({ shop, value, files, onChange }: { shop: Shop; value: Choice;
                 value={value.range}
                 maxLength={80}
                 autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
                 aria-invalid={value.range.length > 0 && !parseRange(value.range)}
                 onChange={(e) => set({ range: e.target.value })}
               />

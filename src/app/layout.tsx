@@ -19,7 +19,8 @@ export const metadata: Metadata = {
   applicationName: "WeDesk",
 };
 
-export const viewport: Viewport = { themeColor: "#ebeef1" };
+// "cover" makes iPhones tell us where the notch and the home bar are, so that bars at the edge keep clear of them.
+export const viewport: Viewport = { themeColor: "#ebeef1", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

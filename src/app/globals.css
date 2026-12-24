@@ -54,6 +54,9 @@
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+/* A phone lying on its side. */
+@custom-variant short (@media (max-height: 27rem));
+
 @layer base {
   html {
     background: var(--color-counter);
@@ -64,6 +67,7 @@
   }
   body {
     @apply font-sans text-base antialiased;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); /* the notch, when a phone lies on its side */
   }
   h1, h2, h3 {
     font-weight: 700;
@@ -86,6 +90,9 @@
   button, summary, label, select, [type="checkbox"], [type="radio"] {
     cursor: pointer;
     touch-action: manipulation;
+  }
+  a, button, summary, label, input, select {
+    -webkit-tap-highlight-color: transparent; /* a grey box over round corners. :active answers instead. */
   }
   summary {
     list-style: none;
@@ -131,10 +138,13 @@
   .paper-grey { --paper: var(--color-grey); --paper-pale: var(--color-grey-pale); }
 
   /* A slip torn from a token book: two pieces with bites where they were perforated.
-     The parent carries the shadow, because the bites would cut a box shadow off. */
+     The parent carries the shadow, because the bites would cut it off. (A drop-shadow filter would follow the bites,
+     but it is slow in a long list on a cheap phone, and Safari's engine leaves a hole in the page above it.) */
   .slip {
-    filter: drop-shadow(0 1px 1px rgb(23 24 28 / 0.16)) drop-shadow(0 8px 18px rgb(23 24 28 / 0.08));
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgb(23 24 28 / 0.16), 0 8px 36px rgb(23 24 28 / 0.08);
   }
+  .slip:has(> .stub-left) { border-radius: 10px; }
   .stub-top, .stub-bottom, .stub-left, .stub-right {
     --bite: 9px;
     --hole: #0000 calc(var(--bite) - 0.5px), #000 var(--bite);
@@ -174,24 +184,43 @@
   }
 
   /* ------------------------------------------------ controls */
+  /* Hover only where there is a pointer: a phone keeps it on the button tapped last, which then looks pressed. */
   .btn {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-center font-semibold;
     background: var(--color-ink);
     color: var(--color-white);
     transition: background-color 120ms, transform 120ms var(--ease-out);
+    @media (hover: hover) { &:hover { background: #34363d; } }
   }
-  .btn:hover { background: #34363d; }
-  .btn:active { transform: translateY(1px); }
+  .btn:active { background: #34363d; transform: translateY(1px); }
   .btn:disabled { background: var(--color-grey); color: var(--color-soft); transform: none; }
-  .btn-line { background: var(--color-white); color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-edge); }
-  .btn-line:hover { background: var(--color-counter); }
+  .btn-line {
+    background: var(--color-white);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1.5px var(--color-edge);
+    @media (hover: hover) { &:hover { background: var(--color-counter); } }
+  }
+  .btn-line:active { background: var(--color-counter); }
   .btn-line:disabled { background: var(--color-white); }
-  .btn-quiet { background: transparent; color: var(--color-ink); }
-  .btn-quiet:hover { background: rgb(23 24 28 / 0.07); }
+  .btn-quiet {
+    background: transparent;
+    color: var(--color-ink);
+    @media (hover: hover) { &:hover { background: rgb(23 24 28 / 0.07); } }
+  }
+  .btn-quiet:active { background: rgb(23 24 28 / 0.07); }
   .btn-quiet:disabled { background: transparent; }
-  .btn-alarm { background: var(--color-alarm); }
-  .btn-alarm:hover { background: #8f1026; }
+  .btn-alarm {
+    background: var(--color-alarm);
+    @media (hover: hover) { &:hover { background: #8f1026; } }
+  }
+  .btn-alarm:active { background: #8f1026; }
   .btn-big { @apply min-h-15 px-6 text-lg; }
+
+  /* A bar at the bottom of the screen, clear of the home bar and, sideways, of the notch. */
+  .dock {
+    @apply fixed inset-x-0 bottom-0 border-t border-line bg-white;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
 
   .field {
     @apply block min-h-11 w-full rounded-md bg-white px-3 py-2;
@@ -210,7 +239,7 @@
   }
 
   .link { color: var(--color-link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .link:hover { text-decoration-thickness: 2px; }
+  @media (hover: hover) { .link:hover { text-decoration-thickness: 2px; } }
 
   /* A radio button drawn as a card, so the whole thing is the target. */
   .choice {

@@ -273,7 +273,7 @@ function Pair({ chosen, other }: { chosen: string; other: string }) {
 type SlipProps = { paper: string; code: string; title: string; detail: string; price: string; active?: boolean; leaving?: boolean };
 function Slip({ paper, code, title, detail, price, active = false, leaving = false }: SlipProps) {
   return (
-    <li aria-hidden={leaving || undefined} className={`paper-${paper} slip flex rounded-[10px] ${active ? "outline-3 outline-ink" : ""} ${leaving ? css.leaving : ""}`}>
+    <li aria-hidden={leaving || undefined} className={`paper-${paper} slip flex ${active ? "outline-3 outline-ink" : ""} ${leaving ? css.leaving : ""}`}>
       <span className="stub-left digits flex w-22 shrink-0 items-center justify-center bg-(--paper) text-xl transition-colors duration-500">{code}</span>
       <span className="stub-right flex min-w-0 flex-1 items-center gap-3 bg-white py-2.5 pr-3 pl-4">
         <span className="min-w-0 flex-1">

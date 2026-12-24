@@ -14,7 +14,7 @@ export function LanguageSwitch() {
   const { locale, say } = useWords();
   const router = useRouter();
   return (
-    <nav aria-label={say("language")} className="flex justify-end gap-1 bg-(--board) px-2 pt-1 text-(--board-ink)">
+    <nav aria-label={say("language")} className="flex justify-end gap-2 bg-(--board) px-1.5 pt-1 text-(--board-ink)">
       {(Object.keys(LOCALE_NAMES) as Locale[]).map((l) => (
         <button
           key={l}
@@ -26,7 +26,7 @@ export function LanguageSwitch() {
             router.refresh();
           }}
           // System fonts here, or three letters would download a whole font.
-          className="min-h-11 px-2 font-[system-ui] text-xs underline-offset-4 aria-pressed:font-bold aria-pressed:underline aria-pressed:decoration-2"
+          className="min-h-11 min-w-12 px-2.5 font-[system-ui] text-xs underline-offset-4 aria-pressed:font-bold aria-pressed:underline aria-pressed:decoration-2"
         >
           {LOCALE_NAMES[l]}
         </button>
