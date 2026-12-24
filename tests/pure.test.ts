@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
+import { fetchFile, forgetFile } from "../src/components/dashboard/print-file.ts";
 import { cleanName, contentDisposition, downloadName, sniff } from "../src/lib/files.ts";
 import { asleep, clock, istDate, istDayRange, nextOpening, openState, type Hours } from "../src/lib/hours.ts";
 import { dictionaries, fill, pickLocale } from "../src/lib/i18n/index.ts";
@@ -109,6 +110,25 @@ test("a shop sleeps outside its hours, or at night when it has not set any", () 
   const week: Hours = [day, day, day, day, day, day, null];
   assert.deepEqual([asleep(week, at("08:59")), asleep(week, at("09:00")), asleep(week, at("21:00"))], [true, false, true]);
   assert.deepEqual([asleep([], at("06:59")), asleep([], at("07:00")), asleep([], at("22:59")), asleep([], at("23:00"))], [true, false, false, true]);
+});
+
+test("a download that fails late does not throw away the newer one", async () => {
+  const real = globalThis.fetch;
+  const answers: ((r: Response) => void)[] = [];
+  globalThis.fetch = () => new Promise((resolve) => answers.push(resolve));
+  try {
+    const old = fetchFile("x");
+    forgetFile("x"); // the job was closed and opened again
+    const newer = fetchFile("x");
+    answers[0]!(new Response("This file has been deleted.", { status: 410 }));
+    await assert.rejects(old, /deleted/);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(fetchFile("x"), newer);
+    assert.equal(answers.length, 2, "nothing is downloaded a third time");
+  } finally {
+    globalThis.fetch = real;
+    forgetFile("x");
+  }
 });
 
 test("PDF page count: plain, compressed and locked files", async () => {

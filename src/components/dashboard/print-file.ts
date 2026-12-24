@@ -11,7 +11,9 @@ export function fetchFile(id: string): Promise<Blob> {
     return res.blob();
   });
   held.set(id, file);
-  file.catch(() => held.delete(id)); // so that the next press tries again
+  file.catch(() => {
+    if (held.get(id) === file) held.delete(id); // so that the next press tries again
+  });
   return file;
 }
 
