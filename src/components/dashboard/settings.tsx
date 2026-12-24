@@ -8,20 +8,41 @@ import type { Shop } from "@/lib/db";
 import { LOCALE_NAMES } from "@/lib/i18n/common";
 import { BOARDS, boardOf, type Board } from "@/lib/look";
 import { day, time } from "./text";
+import { ThisPhone, type Push } from "./this-phone";
 
 type Props = {
   email: string;
+  push: Push;
   devices: { id: number; device: string; seenAt: string; here: boolean }[];
   shop: Omit<Shop, "id" | "ownerId" | "createdAt" | "paused">;
 };
 
+/** The sections in their order on the page, for jumping on a phone, where the page is seven screens long. */
+const PARTS = [
+  ["shop", "Your shop"],
+  ["look", "Signboard"],
+  ["hours", "Hours"],
+  ["prices", "Prices"],
+  ["files", "Deleting files"],
+  ["this-phone", "This phone"],
+  ["password", "Password"],
+  ["devices", "Devices"],
+] as const;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const rupees = (paise: number | null) => (paise === null ? "" : String(paise / 100));
 
-export function Settings({ email, devices, shop }: Props) {
+export function Settings({ email, push, devices, shop }: Props) {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 lg:px-8 lg:py-8">
       <h1 className="text-2xl">Settings</h1>
+      <nav aria-label="Settings" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:hidden">
+        {PARTS.map(([id, name]) => (
+          <a key={id} href={`#${id}`} className="btn btn-line justify-between px-3 text-sm">
+            {name}
+            <Icon name="down" className="size-4" />
+          </a>
+        ))}
+      </nav>
 
       <Section id="shop" title="Your shop" text="Customers see this on your page." action={saveShop}>
         {(e) => (
@@ -96,6 +117,8 @@ export function Settings({ email, devices, shop }: Props) {
         )}
       </Section>
 
+      <ThisPhone push={push} />
+
       <Section id="password" title="Password" text={`You log in as ${email}.`} action={savePassword} button="Change password" clears>
         {(e) => (
           <div className="grid gap-5 sm:grid-cols-2">
@@ -152,7 +175,7 @@ function Section({ id, title, text, action: save, button = "Save", clears = fals
     <form
       ref={form}
       id={id}
-      className="scroll-mt-4 space-y-5 rounded-lg bg-white p-5 lg:p-6"
+      className="-scroll-mt-20 space-y-5 rounded-lg bg-white p-5 lg:p-6"
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
@@ -188,7 +211,7 @@ function Prices({ title, single, double, rate, errors }: PricesProps) {
   return (
     <fieldset>
       <legend className="font-semibold">{title}</legend>
-      <div className="mt-2 grid gap-4 sm:grid-cols-2">
+      <div className="mt-2 grid grid-cols-2 gap-3 sm:gap-4">
         <Field label="One side, ₹ a page" name={single} inputMode="decimal" autoComplete="off" defaultValue={rupees(rate.single)} error={errors[single]} />
         <Field label="Both sides, ₹ a sheet" name={double} inputMode="decimal" autoComplete="off" defaultValue={rupees(rate.double)} error={errors[double]} hint="Leave empty to charge for each page." />
       </div>
@@ -220,10 +243,10 @@ function Week({ shop, errors }: { shop: Props["shop"]; errors: Record<string, st
               {name}
             </label>
             {open[d] ? (
-              <span className="flex items-center gap-2">
-                <input type="time" className="field w-auto" name={`open-${d}`} aria-label={`${name} opens`} defaultValue={shop.hours[d]?.open ?? "09:00"} required />
+              <span className="flex items-center gap-2 max-sm:w-full">
+                <input type="time" className="field w-auto min-w-0 max-sm:flex-1" name={`open-${d}`} aria-label={`${name} opens`} defaultValue={shop.hours[d]?.open ?? "09:00"} required />
                 to
-                <input type="time" className="field w-auto" name={`close-${d}`} aria-label={`${name} closes`} defaultValue={shop.hours[d]?.close ?? "21:00"} required />
+                <input type="time" className="field w-auto min-w-0 max-sm:flex-1" name={`close-${d}`} aria-label={`${name} closes`} defaultValue={shop.hours[d]?.close ?? "21:00"} required />
               </span>
             ) : (
               <span className="text-soft">Closed</span>

@@ -40,27 +40,27 @@ export default async function HistoryPage({ searchParams }: PageProps<"/dashboar
   const spans = [
     { label: "Today", from: today, to: today },
     { label: "Yesterday", from: before(1), to: before(1) },
-    { label: "Last 7 days", from: before(6), to: today },
-    { label: "Last 30 days", from: before(29), to: today },
+    { label: "7 days", from: before(6), to: today },
+    { label: "30 days", from: before(29), to: today },
   ];
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 lg:px-8 lg:py-8">
       <h1 className="text-2xl">History</h1>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-[repeat(4,auto)] max-sm:gap-1.5">
         {spans.map((s) => (
           <Link
             key={s.label}
             href={link({ from: s.from, to: s.to })}
             aria-current={s.from === from && s.to === to ? "true" : undefined}
-            className="btn btn-line aria-[current]:bg-ink aria-[current]:text-white"
+            className="btn btn-line aria-[current]:bg-ink aria-[current]:text-white max-sm:px-1 max-sm:text-sm"
           >
             {s.label}
           </Link>
         ))}
-        <form className="flex items-end gap-2">
-          <label>
+        <form className="flex items-end gap-2 max-sm:col-span-full max-sm:mt-1">
+          <label className="max-sm:flex-1">
             <span className="sr-only">Choose a day</span>
             <input type="date" name="from" className="field" defaultValue={from} min={before(30)} max={today} />
           </label>
@@ -115,7 +115,7 @@ export default async function HistoryPage({ searchParams }: PageProps<"/dashboar
         <div className="overflow-hidden rounded-lg bg-white">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-soft">
-              <tr className="[&>th]:px-4 [&>th]:py-3 [&>th]:font-semibold">
+              <tr className="[&>th]:px-3 [&>th]:py-3 [&>th]:font-semibold sm:[&>th]:px-4">
                 <th>Number</th>
                 <th>Job</th>
                 <th className="hidden sm:table-cell">Finished</th>
@@ -126,7 +126,7 @@ export default async function HistoryPage({ searchParams }: PageProps<"/dashboar
               {jobs.map((job) => {
                 const { title, detail } = summary(job);
                 return (
-                  <tr key={job.id} className="relative hover:bg-grey-pale [&>td]:px-4 [&>td]:py-3">
+                  <tr key={job.id} className="relative hover:bg-grey-pale [&>td]:px-3 [&>td]:py-3 sm:[&>td]:px-4">
                     <td>
                       {/* The link covers the whole row. */}
                       <Link href={`/dashboard?job=${job.id}`} className={`paper-${PAPER[job.status]} digits inline-block rounded-sm bg-(--paper) px-2 py-1.5 text-base after:absolute after:inset-0`}>
@@ -135,7 +135,10 @@ export default async function HistoryPage({ searchParams }: PageProps<"/dashboar
                     </td>
                     <td className="w-full max-w-0">
                       <p className="truncate text-base font-semibold">{title}</p>
-                      <p className="truncate text-soft">{job.shopNote || detail}</p>
+                      <p className="truncate text-soft">
+                        {job.status !== "completed" && <span className="font-semibold text-ink sm:hidden">{shopLabel(job.status, job.kind)}. </span>}
+                        {job.shopNote || detail}
+                      </p>
                     </td>
                     <td className="hidden whitespace-nowrap sm:table-cell">
                       {job.status !== "completed" && <span className="block font-semibold">{shopLabel(job.status, job.kind)}</span>}

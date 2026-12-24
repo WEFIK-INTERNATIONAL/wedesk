@@ -17,9 +17,10 @@ export function PosterBar({ size }: { size: "a4" | "a5" }) {
       ))}
       <button type="button" className="btn" onClick={() => print()}>
         <Icon name="print" />
-        Print poster
+        Print<span className="max-sm:sr-only"> poster</span>
       </button>
-      <p className="w-full text-sm text-soft">In the print window choose {size.toUpperCase()} paper, no margins, and switch on background colours.</p>
+      <p className="w-full text-sm text-soft pointer-coarse:hidden">In the print window choose {size.toUpperCase()} paper, no margins, and switch on background colours.</p>
+      <p className="hidden w-full text-sm text-soft pointer-coarse:block">In the print window choose {size.toUpperCase()} paper. No printer on this phone? Choose “Save as PDF” there and send the file to one.</p>
     </div>
   );
 }

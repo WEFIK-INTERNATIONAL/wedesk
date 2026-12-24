@@ -17,10 +17,10 @@ export function Services({ slug, services }: { slug: string; services: Service[]
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 lg:px-8 lg:py-8">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl">Services</h1>
-        <button type="button" className="btn btn-line" onClick={() => setPicking(!picking)} aria-expanded={picking}>
-          <Icon name="list" />
+      <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2">
+        <h1 className="mr-auto text-2xl max-sm:col-span-full max-sm:mb-1">Services</h1>
+        <button type="button" className="btn btn-line max-sm:px-2" onClick={() => setPicking(!picking)} aria-expanded={picking}>
+          <Icon name="list" className="size-5 max-sm:hidden" />
           Ready-made list
         </button>
         <button type="button" className="btn" onClick={() => edit(null)}>
@@ -88,18 +88,18 @@ function Row({ service: s, first, last, onEdit }: { service: Service; first: boo
               });
             }}
           />
-          <span className="w-12">{active ? "Shown" : "Hidden"}</span>
+          <span className="w-12 max-[359px]:hidden">{active ? "Shown" : "Hidden"}</span>
         </label>
-        <button type="button" className="btn btn-quiet px-2.5" aria-label={`Move ${s.name} up`} disabled={first || busy} onClick={() => start(() => shiftService(s.id, -1))}>
+        <button type="button" className="btn btn-quiet min-w-11 px-0" aria-label={`Move ${s.name} up`} disabled={first || busy} onClick={() => start(() => shiftService(s.id, -1))}>
           <Icon name="up" />
         </button>
-        <button type="button" className="btn btn-quiet px-2.5" aria-label={`Move ${s.name} down`} disabled={last || busy} onClick={() => start(() => shiftService(s.id, 1))}>
+        <button type="button" className="btn btn-quiet min-w-11 px-0" aria-label={`Move ${s.name} down`} disabled={last || busy} onClick={() => start(() => shiftService(s.id, 1))}>
           <Icon name="down" />
         </button>
-        <button type="button" className="btn btn-quiet px-2.5" aria-label={`Edit ${s.name}`} onClick={onEdit}>
+        <button type="button" className="btn btn-quiet min-w-11 px-0" aria-label={`Edit ${s.name}`} onClick={onEdit}>
           <Icon name="edit" />
         </button>
-        <button type="button" className="btn btn-quiet px-2.5" aria-label={`Delete ${s.name}`} onClick={() => box.current?.showModal()}>
+        <button type="button" className="btn btn-quiet min-w-11 px-0" aria-label={`Delete ${s.name}`} onClick={() => box.current?.showModal()}>
           <Icon name="trash" />
         </button>
       </div>
@@ -210,9 +210,9 @@ function Editor({ service: s, categories, onClose }: { service: Service | null; 
   }, [state]);
 
   return (
-    <dialog ref={box} onClose={onClose} className="max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] rounded-lg p-0" aria-labelledby="editor-title">
+    <dialog ref={box} onClose={onClose} className="max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] rounded-lg p-0 max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none" aria-labelledby="editor-title">
       <form
-        className="space-y-5 p-6"
+        className="space-y-5 p-6 max-sm:px-4 max-sm:pb-0"
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
@@ -250,9 +250,10 @@ function Editor({ service: s, categories, onClose }: { service: Service | null; 
           <Field label="How long it takes" name="duration" maxLength={60} defaultValue={s?.duration} error={e.duration} />
           <Field label="Official website" name="officialUrl" type="url" placeholder="https://" defaultValue={s?.officialUrl} error={e.officialUrl} hint="Only .gov.in and .nic.in links are shown as official." />
         </div>
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
+        <div className="flex flex-wrap justify-end gap-2 pt-2 max-sm:sticky max-sm:bottom-0 max-sm:-mx-4 max-sm:grid max-sm:grid-cols-2 max-sm:border-t max-sm:border-line max-sm:bg-white max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button type="button" className="btn btn-line" onClick={() => box.current?.close()}>
-            Close without saving
+            <span className="sm:hidden">Close</span>
+            <span className="max-sm:hidden">Close without saving</span>
           </button>
           <button className="btn" disabled={busy}>
             {busy ? "Saving…" : "Save service"}

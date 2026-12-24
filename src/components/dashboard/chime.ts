@@ -3,12 +3,12 @@ let audio: AudioContext | undefined;
 
 function context() {
   audio ??= new AudioContext();
-  // Browsers keep sound off until the page has been touched once.
-  if (audio.state === "suspended") void audio.resume();
+  // Browsers keep sound off until the page has been touched once, and an iPhone again after every lock.
+  if (audio.state !== "running") audio.resume().catch(() => {});
   return audio;
 }
 
-/** Call from a click or key press, so that later chimes are allowed to play. */
+/** Call on every touch or key press, so that later chimes may play. A phone takes the permission back when it was locked. */
 export function allowSound() {
   try {
     context();

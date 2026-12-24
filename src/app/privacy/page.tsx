@@ -43,7 +43,7 @@ export default function PrivacyPage() {
         <section>
           <h2>What the shop can do</h2>
           <p className="mt-3">
-            The shop can view, print and save your files while they exist. WeDesk cannot delete a copy that the shop has saved to its own computer or printed. The shop is responsible for those, as it always has been. If you give a copy of your Aadhaar, you can use a masked Aadhaar, which hides the first eight digits.
+            The shop can view, print and save your files while they exist. WeDesk cannot delete a copy that the shop has printed, or saved on its own phone, computer or printer. The shop is responsible for those, as it always has been. If you give a copy of your Aadhaar, you can use a masked Aadhaar, which hides the first eight digits.
           </p>
         </section>
 
@@ -53,6 +53,9 @@ export default function PrivacyPage() {
             <li>We store your email, a scrambled form of your password that cannot be turned back, and the shop details you type in.</li>
             <li>Your shop page is public. Your phone number appears on it only if you add it.</li>
             <li>We remember which devices are logged in, by browser name, so that you can log them out.</li>
+            <li>
+              If you switch on messages about new jobs, we store the address your browser gives us for that device, until you switch them off or log out. Google, Apple, Mozilla or Microsoft deliver the messages. We send them empty, so none of these companies learns anything about a job.
+            </li>
           </ul>
         </section>
 

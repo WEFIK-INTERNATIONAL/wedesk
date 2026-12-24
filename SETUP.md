@@ -97,6 +97,8 @@ Afterwards put a `#` in front of `DATABASE_URL` in that file, or `npm run dev` o
 - [ ] Next day: the test files are gone from Storage without anybody touching them.
 - [ ] Open a second shop with another email. It sees nothing of the first.
 - [ ] Try it on an old Android phone with a slow connection.
+- [ ] On the shop owner's phone: log in, press **Switch on messages** and lock the phone. Send a job from another phone. The locked phone shows it. (An iPhone needs WeDesk on its home screen first: tap **Share**, then **Add to Home Screen**.)
+- [ ] On the same phone open a job and press **Print**. The phone's share menu opens: choose your printer's app, or **Print** on an iPhone.
 - [ ] Print the poster and scan it from two steps away.
 - [ ] Somebody who speaks Hindi and somebody who speaks Bengali has read the customer pages.
 
@@ -107,6 +109,8 @@ The storage part was tested against a stand-in that checks every signature the w
 **Usage.** Look once a week. In Vercel open **Usage**: requests should stay under 1 million, Fast Origin Transfer under 10 GB and Active CPU under 4 hours a month. In Supabase open [your organization's usage](https://supabase.com/dashboard/org/_/usage): egress should stay under 5 GB. At about 70 percent it is time for the paid plans.
 
 **What uses it up.** An open job list asks for news every 12 seconds while there is work, every 30 seconds when it is quiet and every 5 minutes while the shop is closed. That is 40,000 to 80,000 requests a month for each shop. One job, from scanning to payment, adds about 50. Its file counts once when it is sent and once when it is opened. Viewing and then printing is one download.
+
+**Messages about new jobs.** They need no setup and cost nothing: Google, Apple, Mozilla and Microsoft deliver them. They are signed with a key made from `APP_SECRET`. If you ever change `APP_SECRET`, a phone gets messages again once its owner has opened the job list on it. Some Android phones hold messages back to save battery. Allowing the browser to run in the background, in the phone's battery settings, helps.
 
 **Backups.** The free Supabase plan makes none. Save a copy every week. Take the *Session pooler* address (port `5432`) from **Connect**, and use version 17 or newer of the PostgreSQL tools, because Supabase runs version 17 and older tools refuse it:
 

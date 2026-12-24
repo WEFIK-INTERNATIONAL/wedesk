@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import { limit, respond, shopOr404 } from "@/lib/http";
 import { submitPrint } from "@/lib/jobs";
+import { tellShop } from "@/lib/push";
 import { printRequest } from "@/lib/validate";
 
 /** Turns finished uploads into a numbered print job. */
@@ -8,6 +10,8 @@ export function POST(req: Request, { params }: RouteContext<"/api/s/[slug]/jobs"
     const shop = await shopOr404((await params).slug);
     await limit(req, `send:${shop.id}`, 60, 600);
     const { token, files, note } = printRequest.parse(await req.json());
-    return Response.json(await submitPrint(shop.id, token, { files, note }));
+    const job = await submitPrint(shop.id, token, { files, note });
+    after(() => tellShop(shop.id));
+    return Response.json(job);
   });
 }

@@ -500,3 +500,74 @@ test("a shop with jobs cannot be deleted from under its files", async () => {
   await sendJob(shop.id);
   await assert.rejects((await getDb()).delete(shops).where(eq(shops.id, shop.id)));
 });
+
+test("a new job wakes the shop's phones, and only the browser makers' services are ever called", async () => {
+  const { createPublicKey, verify } = await import("node:crypto");
+  const P = await import("../src/lib/push.ts");
+  const own = "https://fcm.googleapis.com/fcm/send/own";
+  assert.ok([own, "https://web.push.apple.com/Q1", "https://updates.push.services.mozilla.com/wpush/v2/a", "https://wns2-pn1p.notify.windows.com/w/?token=a"].every(P.isPushAddress));
+  for (const bad of ["http://fcm.googleapis.com/a", "https://example.test/a", "https://fcm.googleapis.com.example.test/a", "https://evilgoogleapis.com/a", "https://fcm.googleapis.com:8443/a", "https://me@fcm.googleapis.com/a", "https://127.0.0.1/a", "file:///etc/passwd", ""])
+    assert.equal(P.isPushAddress(bad), false, bad);
+
+  // The ticket must hold for the push service named in it, and be signed with the key the browser was given.
+  const [, head, body, signature, key] = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(P.pushTicket(own))!;
+  assert.equal(key, P.pushKey());
+  const point = Buffer.from(key!, "base64url");
+  const open = createPublicKey({ format: "jwk", key: { kty: "EC", crv: "P-256", x: point.subarray(1, 33).toString("base64url"), y: point.subarray(33).toString("base64url") } });
+  assert.ok(verify("sha256", Buffer.from(`${head}.${body}`), { key: open, dsaEncoding: "ieee-p1363" }, Buffer.from(signature!, "base64url")));
+  const claims = JSON.parse(Buffer.from(body!, "base64url").toString());
+  assert.equal(claims.aud, "https://fcm.googleapis.com");
+  assert.ok(claims.exp > Date.now() / 1000 && claims.exp < Date.now() / 1000 + 24 * 3600);
+
+  const { shop, userId, email } = await makeShop();
+  const login = async () => (await auth.readSession(await auth.createSession(userId, "Chrome on Android")))!;
+  const [phone, tablet] = [await login(), await login()];
+  assert.equal(phone.email, email);
+  const calls: { to: string; headers: Record<string, string>; body: unknown }[] = [];
+  let answer = 201;
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (to: string, init: { headers: Record<string, string>; body?: unknown }) => {
+    calls.push({ to, headers: init.headers, body: init.body });
+    return new Response(null, { status: answer });
+  }) as typeof fetch;
+  try {
+    await P.savePushAddress(phone.id, own);
+    assert.equal(calls.length, 1, "the first message proves that it works");
+    assert.equal((await P.news(phone)).title, "Messages are on");
+    await P.savePushAddress(tablet.id, "https://web.push.apple.com/tablet");
+    calls.length = 0;
+
+    await S.addServices(shop.id, [{ name: "PAN card, new" }]);
+    const [service] = await S.listServices(shop.id);
+    const { code } = await J.requestService(shop.id, service!.id, { name: "Somebody", phone: "", note: "" });
+    await P.tellShop(shop.id);
+    assert.deepEqual(calls.map((c) => c.to).sort(), [own, "https://web.push.apple.com/tablet"]);
+    assert.ok(calls.every((c) => c.body === undefined && c.headers.ttl && c.headers.urgency === "high"), "messages are sent empty");
+    const said = await P.news(phone);
+    assert.deepEqual(said, { title: `New job ${code}`, body: "PAN card, new" });
+    assert.ok(!JSON.stringify(said).includes("Somebody"), "no names on a locked screen");
+
+    await P.tellShop((await makeShop()).shop.id);
+    assert.equal(calls.length, 2, "another shop's phones stay silent");
+
+    // Logged out, or switched off in the browser: never called again.
+    await auth.endOtherSessions(userId, phone.id);
+    answer = 410;
+    await P.tellShop(shop.id);
+    assert.equal(calls.at(-1)!.to, own);
+    assert.equal(calls.length, 3);
+    assert.equal(await P.pushAddress(phone.id), null);
+    await P.tellShop(shop.id);
+    assert.equal(calls.length, 3);
+
+    // The same phone in the hands of the next login belongs to that one alone.
+    answer = 201;
+    const next = await login();
+    await P.savePushAddress(phone.id, own);
+    await P.savePushAddress(next.id, own);
+    assert.equal(await P.pushAddress(phone.id), null);
+    assert.equal(await P.pushAddress(next.id), own);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

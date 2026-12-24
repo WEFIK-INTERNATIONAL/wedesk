@@ -2,9 +2,11 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { AppError, type ErrorCode } from "@/lib/errors";
 import { limit, shopOr404 } from "@/lib/http";
 import { requestService } from "@/lib/jobs";
+import { tellShop } from "@/lib/push";
 import * as valid from "@/lib/validate";
 
 type Typed = { name: string; phone: string; note: string };
@@ -22,6 +24,7 @@ export async function askForService(slug: string, serviceId: string, _: ServiceS
     const shop = await shopOr404(slug);
     await limit({ headers: await headers() }, `ask:${shop.id}`, 20, 600);
     ({ token } = await requestService(shop.id, valid.id.parse(serviceId), input.data));
+    after(() => tellShop(shop.id));
   } catch (e) {
     if (e instanceof AppError) return { error: e.code, typed };
     console.error("Service request failed:", e);

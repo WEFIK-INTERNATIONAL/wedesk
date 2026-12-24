@@ -21,7 +21,7 @@ export function Shell({ shop, children }: Props) {
   const path = usePathname();
   return (
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="flex items-center gap-3 bg-(--board) px-4 py-2.5 text-(--board-ink) lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:gap-0 lg:bg-white lg:p-0 lg:text-ink">
+      <aside className="flex items-center gap-3 bg-(--board) px-4 py-0.5 text-(--board-ink) lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:gap-0 lg:bg-white lg:p-0 lg:text-ink">
         <p className="wide min-w-0 flex-1 truncate leading-tight lg:flex-none lg:bg-(--board) lg:px-5 lg:py-6 lg:text-lg lg:leading-tight lg:whitespace-normal lg:text-(--board-ink)">{shop.name}</p>
         <nav aria-label="Main" className="hidden px-3 py-4 lg:block">
           <ul className="space-y-1">
@@ -38,13 +38,13 @@ export function Shell({ shop, children }: Props) {
         </p>
       </aside>
 
-      <main className="min-w-0 pb-20 lg:pb-0">{children}</main>
+      <main className="min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
 
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="Main" className="dock z-20 lg:hidden">
         <ul className="grid grid-cols-5">
           {PAGES.map((p) => (
             <li key={p.href}>
-              <Link href={p.href} aria-current={path === p.href ? "page" : undefined} className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs text-soft aria-[current]:font-bold aria-[current]:text-ink">
+              <Link href={p.href} aria-current={path === p.href ? "page" : undefined} className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs short:min-h-11 short:flex-row short:gap-1.5 text-soft aria-[current]:font-bold aria-[current]:text-ink">
                 <Icon name={p.icon} className="size-6" />
                 {p.label}
               </Link>
@@ -76,7 +76,7 @@ function Intake({ shop }: { shop: Props["shop"] }) {
     });
   return (
     <div className="flex items-center gap-4 lg:block lg:border-t lg:border-line lg:px-5 lg:py-4">
-      <label className="flex items-center justify-between gap-2.5 text-sm font-semibold lg:min-h-11">
+      <label className="flex min-h-11 items-center justify-between gap-2.5 text-sm font-semibold">
         <span>
           <span className="lg:hidden">{state.paused ? "Paused" : "Open"}</span>
           <span className="hidden lg:inline">Take new jobs</span>

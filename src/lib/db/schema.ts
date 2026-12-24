@@ -48,6 +48,13 @@ export const sessions = pgTable(
   (t) => [index().on(t.userId)],
 ).enableRLS();
 
+/** Where to reach a device that asked for messages about new jobs. One for each login, and gone with it. */
+export const pushes = pgTable("pushes", {
+  sessionId: text().primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+  address: text().notNull().unique(),
+  createdAt: createdAt(),
+}).enableRLS();
+
 export const passwordResets = pgTable("password_resets", {
   id: text().primaryKey(), // SHA-256 of the token in the link
   userId: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),

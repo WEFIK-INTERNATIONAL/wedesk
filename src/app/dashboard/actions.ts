@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { purgeJob } from "@/lib/cleanup";
 import { getJob, moveJob, saveBill, shopDeleteFiles, type JobDetail } from "@/lib/jobs";
+import { isPushAddress, savePushAddress } from "@/lib/push";
 import { requireShop } from "@/lib/session";
 import { updateShop } from "@/lib/shops";
 import * as valid from "@/lib/validate";
@@ -60,4 +61,10 @@ export async function setSwitch(what: "paused" | "colorOn", on: boolean) {
   const key = z.enum(["paused", "colorOn"]).parse(what);
   await updateShop(shop.id, { [key]: z.boolean().parse(on) });
   revalidatePath("/dashboard", "layout");
+}
+
+/** Switches messages about new jobs on or off for the device in the owner's hand. */
+export async function setMessages(address: string | null) {
+  const { id } = await requireShop();
+  await savePushAddress(id, z.string().refine(isPushAddress).nullable().parse(address));
 }

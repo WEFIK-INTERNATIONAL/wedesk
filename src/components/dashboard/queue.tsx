@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JobAnswer } from "@/app/dashboard/actions";
+import { useAwake } from "@/components/awake";
 import { Icon } from "@/components/icon";
 import Link from "@/components/link";
 import { Qr } from "@/components/qr";
@@ -14,6 +15,7 @@ import { ACTIVE, isActive, PAPER, shopLabel, type Status } from "@/lib/status";
 import { allowSound, chime } from "./chime";
 import { JobPanel, type Undo } from "./job-panel";
 import { span, summary } from "./text";
+import { MessagesCard, useAwakeWish, type Push } from "./this-phone";
 
 // How often the list asks for news: at most, during opening hours, and while the shop is asleep.
 const BUSY = 12_000;
@@ -22,9 +24,9 @@ const ASLEEP = 300_000;
 const SOUND = "wedesk:sound";
 
 type Setup = { prices: boolean; hours: boolean; services: boolean };
-type Props = { first: JobView[]; hours: Hours; link: string; setup: Setup };
+type Props = { first: JobView[]; hours: Hours; link: string; setup: Setup; push: Push };
 
-export function Queue({ first, hours, link, setup }: Props) {
+export function Queue({ first, hours, link, setup, push }: Props) {
   const router = useRouter();
   const openId = useSearchParams().get("job");
   const [jobs, setJobs] = useState(first);
@@ -41,6 +43,7 @@ export function Queue({ first, hours, link, setup }: Props) {
   const stamp = useRef(""); // the server's fingerprint of the list on the screen
   const stirred = useRef(0); // when the list last changed or somebody last touched this page
   const search = useRef<HTMLInputElement>(null);
+  useAwake(useAwakeWish()[0]);
 
   // ---------------------------------------------------------------- the open job
 
@@ -102,6 +105,7 @@ export function Queue({ first, hours, link, setup }: Props) {
     /** Somebody is at the screen again: look now, and not at the end of a long pause. */
     function stir() {
       if (document.hidden) return;
+      if (navigator.userActivation?.hasBeenActive) allowSound();
       stirred.current = Date.now();
       if (Date.now() - asked > BUSY) void ask();
     }
@@ -109,16 +113,14 @@ export function Queue({ first, hours, link, setup }: Props) {
     document.addEventListener("visibilitychange", stir);
     addEventListener("pointerdown", stir);
     addEventListener("keydown", stir);
-    addEventListener("pointerdown", allowSound, { once: true });
-    addEventListener("keydown", allowSound, { once: true });
+    navigator.serviceWorker?.addEventListener("message", ask); // public/sw.js was woken by a new job
     return () => {
       here = false;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", stir);
       removeEventListener("pointerdown", stir);
       removeEventListener("keydown", stir);
-      removeEventListener("pointerdown", allowSound);
-      removeEventListener("keydown", allowSound);
+      navigator.serviceWorker?.removeEventListener("message", ask);
     };
   }, [refresh, hours]);
 
@@ -221,7 +223,7 @@ export function Queue({ first, hours, link, setup }: Props) {
   return (
     <div className="lg:grid lg:h-dvh lg:grid-cols-[25rem_minmax(0,1fr)]">
       <section aria-label="Jobs" className="flex flex-col lg:overflow-y-auto lg:border-r lg:border-line">
-        <div className="sticky top-0 z-10 space-y-3 bg-counter px-4 pt-4 pb-3">
+        <div className="sticky top-0 z-10 space-y-3 bg-counter px-4 pt-4 pb-3 short:static">
           <h1 className="sr-only">Jobs</h1>
           <div className="flex gap-2">
             <label className="relative flex-1">
@@ -276,6 +278,7 @@ export function Queue({ first, hours, link, setup }: Props) {
         </div>
 
         <div className="flex-1 space-y-6 px-4 pb-6">
+          {!here && <MessagesCard push={push} />}
           {!jobs.length && !here && <Empty link={link} setup={setup} />}
           {ACTIVE.map((s) => {
             const group = shown.filter((j) => j.status === s);
@@ -302,7 +305,7 @@ export function Queue({ first, hours, link, setup }: Props) {
       </section>
 
       {openId ? (
-        <section aria-label="Open job" className="fixed inset-0 z-30 overflow-y-auto bg-counter lg:static lg:z-auto lg:h-dvh">
+        <section aria-label="Open job" className="fixed inset-0 z-30 overflow-y-auto overscroll-contain bg-counter pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:static lg:z-auto lg:h-dvh">
           {current ? <JobPanel key={current.id} job={current} now={now} onClose={close} onAnswer={take} /> : <p className="p-6 text-soft">Opening…</p>}
         </section>
       ) : (
@@ -313,7 +316,7 @@ export function Queue({ first, hours, link, setup }: Props) {
         </div>
       )}
 
-      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 lg:bottom-6">
+      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 lg:bottom-6">
         {undo && (
           <p className="pointer-events-auto flex animate-arrive items-center gap-4 rounded-lg bg-ink py-2 pr-2 pl-5 font-semibold text-white">
             {undo.text}
@@ -345,7 +348,7 @@ function Row({ job, now, open, fresh, onOpen }: { job: JobView; now: number | nu
         type="button"
         onClick={onOpen}
         aria-current={open || undefined}
-        className={`paper-${PAPER[job.status]} slip flex w-full rounded-[10px] text-left aria-[current]:outline-3 aria-[current]:outline-ink`}
+        className={`paper-${PAPER[job.status]} slip flex w-full text-left aria-[current]:outline-3 aria-[current]:outline-ink`}
       >
         <span className="stub-left digits flex w-24 shrink-0 items-center justify-center bg-(--paper) text-xl">{job.code}</span>
         <span className="stub-right min-w-0 flex-1 bg-white py-2.5 pr-3 pl-4">
@@ -375,11 +378,19 @@ function Empty({ link, setup }: { link: string; setup: Setup }) {
     { done: false, href: "/dashboard/qr", text: "Print the QR poster" },
   ];
   return (
-    <div className="slip pt-2">
+    <div className="slip mt-2">
       <div className="stub-top bg-white p-5 pb-6 text-center">
         <p className="text-lg font-bold">No jobs waiting</p>
-        <p className="mt-1 text-sm text-soft">Scan this with your phone and send yourself a test file.</p>
-        <Qr value={link} label={`QR code for ${link}`} className="mx-auto mt-3 w-44" />
+        <p className="mt-1 text-sm text-soft">
+          <span className="pointer-coarse:hidden">Scan this with your phone and send yourself a test file.</span>
+          {/* Nobody can scan a code with the phone that shows it. */}
+          <span className="hidden pointer-coarse:inline">Try it as a customer: open your page and send yourself a test file.</span>
+        </p>
+        <Qr value={link} label={`QR code for ${link}`} className="mx-auto mt-3 w-44 pointer-coarse:hidden" />
+        <a href={link} target="_blank" className="btn mt-3 hidden pointer-coarse:inline-flex">
+          <Icon name="out" />
+          Open my shop page
+        </a>
       </div>
       <div className="stub-bottom perforated-top bg-white p-5">
         <ul className="space-y-1">

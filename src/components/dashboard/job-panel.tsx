@@ -6,7 +6,7 @@ import { Icon } from "@/components/icon";
 import { formatBytes } from "@/lib/files";
 import type { JobDetail, JobView, PaidBy } from "@/lib/jobs";
 import { ACTIVE, isActive, PAPER, shopLabel, type Status } from "@/lib/status";
-import { fetchFile, forgetFile, printFile } from "./print-file";
+import { canShareFiles, fetchFile, forgetFile, onPhone, printFile, shareFile } from "./print-file";
 import { day, EVENTS, span, time } from "./text";
 
 export type Undo = { id: string; text: string; run: () => Promise<unknown> };
@@ -17,6 +17,8 @@ type Props = {
   onAnswer: (answer: JobAnswer, undo?: Undo) => void;
 };
 
+/** Set once this phone has handed a file to its share menu: the owner knows the way from then on. */
+const SHARED = "wedesk:shared";
 const PAID: { by: PaidBy; label: string }[] = [
   { by: "cash", label: "Cash" },
   { by: "upi", label: "UPI" },
@@ -31,6 +33,9 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
   const [amount, setAmount] = useState(rupees(job.amount ?? job.estimate));
   const [shopNote, setShopNote] = useState(job.shopNote);
   const saved = useRef({ amount, shopNote: job.shopNote });
+  const [hint, setHint] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- known only in the browser
+  useEffect(() => setHint(onPhone() && canShareFiles() && !localStorage.getItem(SHARED)), []);
   const live = isActive(job.status);
   const bill = { amount, shopNote };
 
@@ -71,15 +76,21 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
 
   const notOpened = (e: unknown) => setNotice(e instanceof Error && e.message.length < 80 ? e.message : "The file could not be opened. Try again.");
 
-  async function print(file: JobView["files"][number]) {
+  /** Resolves to true when the phone wants a second tap. */
+  async function print(file: JobView["files"][number]): Promise<boolean> {
     setNotice("");
     try {
-      if (!(await printFile(file.id, file.type))) window.open(`/api/files/${file.id}`, "_blank", "noopener");
+      if (onPhone() && canShareFiles()) {
+        const how = await shareFile(file.id, file.name, file.type);
+        if (how !== "done") return how === "again";
+        localStorage.setItem(SHARED, "1");
+      } else if (onPhone() || !(await printFile(file.id, file.type))) window.open(`/api/files/${file.id}`, "_blank", "noopener");
       // Printing is starting on the job. One click less, and the other screen sees it at once.
       if (job.status === "received") move("processing");
     } catch (e) {
       notOpened(e);
     }
+    return false;
   }
 
   const left = job.files.filter((f) => !f.gone);
@@ -138,12 +149,14 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
 
         {(job.customerName || job.customerPhone) && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-white p-4">
-            <p className="font-semibold">{job.customerName || "Customer"}</p>
+            <p className="font-semibold">
+              {job.customerName || "Customer"} <span className="figures font-normal whitespace-nowrap">{job.customerPhone}</span>
+            </p>
             {job.customerPhone && (
-              <span className="flex gap-2">
+              <span className="flex gap-2 max-sm:w-full max-sm:*:flex-1">
                 <a href={`tel:${job.customerPhone}`} className="btn btn-line">
                   <Icon name="phone" />
-                  {job.customerPhone}
+                  Call
                 </a>
                 <a href={`https://wa.me/${job.customerPhone.slice(1)}`} target="_blank" rel="noopener noreferrer" className="btn btn-line">
                   <Icon name="chat" />
@@ -161,6 +174,7 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
           </div>
         )}
 
+        {hint && left.length > 0 && <p className="text-sm text-soft">Print opens your phone&apos;s share menu. Choose Print or your printer&apos;s app there.</p>}
         {job.files.length > 0 && (
           <ul className="space-y-3">
             {job.files.map((f) => (
@@ -228,10 +242,11 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
   );
 }
 
-type FileProps = { file: JobView["files"][number]; onPrint: () => void; onFail: (e: unknown) => void; onDelete: () => void; busy: boolean };
+type FileProps = { file: JobView["files"][number]; onPrint: () => Promise<boolean>; onFail: (e: unknown) => void; onDelete: () => void; busy: boolean };
 function FileCard({ file: f, onPrint, onFail, onDelete, busy }: FileProps) {
   const [look, setLook] = useState<Blob | null>(null);
   const [opening, setOpening] = useState(false);
+  const [printing, setPrinting] = useState<"no" | "opening" | "again">("no");
   const src = `/api/files/${f.id}`;
   useEffect(() => () => forgetFile(f.id), [f.id]);
 
@@ -280,16 +295,25 @@ function FileCard({ file: f, onPrint, onFail, onDelete, busy }: FileProps) {
         )}
 
         {!f.gone && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn min-w-28" onClick={onPrint} disabled={busy}>
+          <div className="mt-4 flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-3">
+            <button
+              type="button"
+              className={`btn min-w-28 max-sm:min-w-0 max-sm:px-1 ${printing === "again" ? "max-sm:col-span-full" : ""}`}
+              disabled={busy}
+              aria-busy={printing === "opening"}
+              onClick={async () => {
+                setPrinting("opening");
+                setPrinting((await onPrint()) ? "again" : "no");
+              }}
+            >
               <Icon name="print" />
-              Print
+              {printing === "opening" ? "Opening…" : printing === "again" ? "The file is ready. Tap to print" : "Print"}
             </button>
-            <button type="button" className="btn btn-line" onClick={view} aria-busy={opening} aria-expanded={look !== null}>
+            <button type="button" className="btn btn-line max-sm:px-1" onClick={view} aria-busy={opening} aria-expanded={look !== null}>
               <Icon name="eye" />
               {opening ? "Opening…" : look ? "Hide" : "View"}
             </button>
-            <a href={`${src}?save=1`} className="btn btn-line" download>
+            <a href={`${src}?save=1`} className="btn btn-line max-sm:px-1" download>
               <Icon name="save" />
               Save
             </a>

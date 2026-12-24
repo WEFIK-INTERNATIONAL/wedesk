@@ -20,6 +20,31 @@ export function fetchFile(id: string): Promise<Blob> {
 /** Once a job is closed or a file deleted, this computer has no business keeping it. */
 export const forgetFile = (id: string) => void held.delete(id);
 
+/** Printing a file inside a page works on computers only. A phone prints through its share menu. (Some phones claim to have a mouse that hovers, so only the finger counts.) */
+export const onPhone = () => matchMedia("(pointer: coarse)").matches;
+export const canShareFiles = () => Boolean(navigator.canShare?.({ files: [new File([], "a.pdf", { type: "application/pdf" })] }));
+
+const ENDING = { pdf: ".pdf", jpg: ".jpg", png: ".png" } as const satisfies Record<FileType, string>;
+
+/**
+ * Hands the file to the phone's share menu, where "Print" (iPhone) and the printer makers' apps (Android) are.
+ * "again": the download took so long that the phone no longer connects it with the tap. The file is here now, so
+ * a second tap opens the menu at once.
+ */
+export async function shareFile(id: string, name: string, type: FileType): Promise<"done" | "closed" | "again"> {
+  const blob = await fetchFile(id);
+  const files = [new File([blob], /\.(pdf|jpe?g|png)$/i.test(name) ? name : name + ENDING[type], { type: blob.type })];
+  try {
+    await navigator.share({ files });
+    return "done";
+  } catch (e) {
+    const why = (e as Error).name;
+    if (why === "AbortError" || why === "InvalidStateError") return "closed"; // closed by hand, or a second tap while it is opening
+    if (why === "NotAllowedError") return "again";
+    throw e;
+  }
+}
+
 /** Puts the previous file away. */
 let clear: (() => void) | undefined;
 
