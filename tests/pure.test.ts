@@ -165,11 +165,11 @@ test("form input is cleaned or refused", () => {
   assert.equal(parsePhone("+91-98765-43210"), "+919876543210");
   assert.equal(parsePhone("03216 222333"), "+913216222333");
   assert.equal(parsePhone("12345"), null);
-  assert.equal(slugify("  Sharma Xerox & Online Centre!  "), "sharma-xerox-online-centre");
+  assert.equal(slugify("  My Print Shop & Online Centre!  "), "my-print-shop-online-centre");
   assert.equal(slugify("शर्मा ज़ेरॉक्स"), "");
 
-  const who = { shopName: "Sharma Xerox", slug: "Sharma-Xerox", email: " Owner@Example.COM ", password: "longenough" };
-  assert.deepEqual(registerForm.parse(who), { ...who, slug: "sharma-xerox", email: "owner@example.com" });
+  const who = { shopName: "My Shop", slug: "My-Shop", email: " Owner@Example.COM ", password: "longenough" };
+  assert.deepEqual(registerForm.parse(who), { ...who, slug: "my-shop", email: "owner@example.com" });
   for (const slug of ["ab", "a--b", "-ab", "a_b", "a/b", "../x"]) assert.equal(registerForm.safeParse({ ...who, slug }).success, false, slug);
 
   const service = { name: "PAN card", category: "", about: "", documents: " Aadhaar \n\nPhoto ", govtFee: "107", shopFee: "", feeFrom: false, duration: "", officialUrl: "" };

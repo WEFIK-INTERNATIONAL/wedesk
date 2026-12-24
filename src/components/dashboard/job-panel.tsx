@@ -172,7 +172,7 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
 
         <label className="block">
           <span className="text-sm font-semibold">Private note, only you see it</span>
-          <input className="field mt-1" maxLength={150} autoComplete="off" value={shopNote} onChange={(e) => setShopNote(e.target.value)} onBlur={autosave} placeholder="Raju, pays on Friday" />
+          <input className="field mt-1" maxLength={150} autoComplete="off" value={shopNote} onChange={(e) => setShopNote(e.target.value)} onBlur={autosave} placeholder="For example: pays on Friday" />
         </label>
 
         <footer className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 pt-2 text-sm">
