@@ -1,8 +1,10 @@
 // What somebody setting the site up by hand depends on: clear answers instead of a blank error page.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
+import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { after, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -106,6 +108,25 @@ test("the first build on Vercel works before any setting exists, and fails loudl
   const wrong = run({ VERCEL: "1", DATABASE_URL: "postgresql://u:p@127.0.0.1:1/x" });
   assert.equal(wrong.status, 1);
   assert.match(wrong.stderr, /DATABASE_URL/);
+});
+
+test("a password that is refused right after it was changed is tried again", async () => {
+  let logins = 0;
+  // Speaks just enough Postgres to say no: first to the password, then for a reason that waiting does not cure.
+  const server = createServer((socket) =>
+    socket.once("data", () => {
+      const no = logins++ ? "SFATAL\0C3D000\0Mdatabase is not there\0\0" : "SFATAL\0C28P01\0Mpassword authentication failed\0\0";
+      const head = Buffer.from("E\0\0\0\0");
+      head.writeInt32BE(no.length + 4, 1);
+      socket.end(Buffer.concat([head, Buffer.from(no)]));
+    }),
+  ).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = `postgresql://u:p@127.0.0.1:${(server.address() as AddressInfo).port}/x`;
+  const [code] = await once(spawn(process.execPath, ["scripts/migrate.ts"], { env: { PATH: before.PATH!, DATABASE_URL: address } as unknown as NodeJS.ProcessEnv }), "exit");
+  server.close();
+  assert.equal(logins, 2);
+  assert.equal(code, 1);
 });
 
 test("Supabase's public web API has no rights on any table, now or later", async () => {

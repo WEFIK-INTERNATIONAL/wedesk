@@ -126,12 +126,11 @@ The file contains shop owners' and customers' details, so keep it private and de
 
 **A paused Supabase project.** This should not happen (see step 3), and Supabase sends an email about a week before. If it does, open the project in the dashboard and press **Resume project** within a year. Nothing is lost.
 
-**Changing the database password or the storage key.** Do this if one of them was ever in a chat, an email or a screenshot, and in any case before the first real shop. The site is down for a few minutes, so choose a quiet hour.
+**Changing the database password or the storage key.** Do this if one of them was ever in a chat, an email or a screenshot, and in any case before the first real shop. The site is down for a few minutes during step 2, so choose a quiet hour and do not stop halfway. Vercel does not show the old values. Put the new ones straight into Vercel and nowhere else.
 
-1. In Supabase open **Project Settings, Database** and press **Reset database password**. Use only letters and numbers.
-2. In Supabase open **Storage, S3** and create a new access key. Leave the old one for now.
-3. In Vercel open **Settings, Environment Variables** and edit `DATABASE_URL`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. Vercel does not show the old values, so copy the whole address again as in step 1 of this guide and put the new password into it. Paste the values straight into Vercel and nowhere else.
-4. Redeploy. When `/api/health` answers `{"ok":true}`, delete the old access key in Supabase.
+1. In Supabase open **Storage, S3** and create a new access key. Leave the old one for now. In Vercel open **Settings, Environment Variables**, press the three dots next to `S3_ACCESS_KEY_ID`, then **Edit**, and save the first part of the new key there. Do the same with `S3_SECRET_ACCESS_KEY` and the second part.
+2. In Supabase click **Connect**, then **Reset database password**. Use at least 20 letters and numbers. Copy the address of the **Transaction pooler** again, as in step 1 of this guide. Save it in Vercel as `DATABASE_URL`, with the new password in place of the placeholder.
+3. Redeploy. When `/api/health` answers `{"ok":true}`, delete the old access key in Supabase.
 
 **Storage limits.** One shop may hold 200 MB of waiting files and all shops together 900 MB, just under the free 1 GB. Customers get a clear message when a limit is reached.
 
