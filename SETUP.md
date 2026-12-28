@@ -22,7 +22,7 @@ Keep a private note with the values you collect. **Never put them in a file that
 
 ## 1. Supabase: database and files
 
-1. In [Supabase](https://supabase.com) create a project. Choose the region **South Asia (Mumbai)**, which cannot be changed later. For the database password use only letters and numbers. Leave the Postgres type on the normal choice.
+1. In [Supabase](https://supabase.com) create a project. Choose exactly the region **South Asia (Mumbai)**, not a general one like Europe or APAC. It cannot be changed later. For the database password use only letters and numbers, and nothing that can be guessed. Leave the Postgres type on the normal choice.
 2. Click **Connect** at the top, choose **Transaction pooler** and copy the address (port `6543`). The address contains a placeholder in square brackets where the password belongs, such as `[YOUR-PASSWORD]`. Replace it, brackets included, with your password. This is `DATABASE_URL`.
 3. Open **Storage** and create a bucket called `wedesk-private`. Keep **Public bucket off**.
 4. In the Storage settings open **S3** and switch the S3 protocol on. Copy the endpoint and the region. Then create an access key and copy both of its parts at once, because the secret part is shown only once. This key opens every customer's file.
@@ -66,7 +66,10 @@ The file `vercel.json` does the rest at every deployment, so there is nothing to
 
 - It creates or updates the database tables.
 - It runs the site in Mumbai, next to the database.
-- It deletes expired files every 30 minutes. This also keeps Supabase from pausing the project, which it does with free projects after a week without use. You can watch it under **Observability, Schedules**.
+- It deletes expired files every 30 minutes. You can watch it under **Observability, Schedules**.
+- The same job keeps Supabase awake. Supabase pauses a free project that gets fewer than a few requests a day for a week, and this one asks 48 times a day.
+
+As a backup, GitHub asks the site every 3 hours (`.github/workflows/awake.yml`). When the site has a problem, GitHub emails the account that last changed that timetable. GitHub switches such jobs off after 60 days without any change in the repository. Then open **Actions, Keep Supabase awake** there and press **Enable workflow**.
 
 ## 4. Is it working?
 
@@ -90,6 +93,7 @@ Afterwards put a `#` in front of `DATABASE_URL` in that file, or `npm run dev` o
 ## 6. Before the first real shop
 
 - [ ] `https://wedesk.wefik.in/api/health` answers `{"ok":true}`.
+- [ ] The database password and the storage key were never in a chat or an email. If they were, [change them](#looking-after-it).
 - [ ] Open a test shop. Its QR code shows `https://wedesk.wefik.in/s/...`.
 - [ ] With a phone on mobile data, not your Wi-Fi: scan the code, send a PDF and a photo, get a number.
 - [ ] On the shop's computer: the job arrives by itself with a sound. Print it. Press Ready. The phone turns green.
@@ -102,7 +106,7 @@ Afterwards put a `#` in front of `DATABASE_URL` in that file, or `npm run dev` o
 - [ ] Print the poster and scan it from two steps away.
 - [ ] Somebody who speaks Hindi and somebody who speaks Bengali has read the customer pages.
 
-The storage part was tested against a stand-in that checks every signature the way Amazon's rules describe, not against your Supabase project. That is why the third and fifth checks matter most.
+Sending, opening and deleting files was tested on a real Supabase project on 28 December 2026, together with the database. Real phones and real printers were not.
 
 ## Looking after it
 
@@ -120,7 +124,14 @@ pg_dump "SESSION-POOLER-ADDRESS" --schema=public --file=wedesk-backup.sql
 
 The file contains shop owners' and customers' details, so keep it private and delete old copies. Customers' files are left out on purpose. They are meant to disappear.
 
-**A paused Supabase project.** Open it in the dashboard and press **Resume project**. Nothing is lost.
+**A paused Supabase project.** This should not happen (see step 3), and Supabase sends an email about a week before. If it does, open the project in the dashboard and press **Resume project** within a year. Nothing is lost.
+
+**Changing the database password or the storage key.** Do this if one of them was ever in a chat, an email or a screenshot, and in any case before the first real shop. The site is down for a few minutes, so choose a quiet hour.
+
+1. In Supabase open **Project Settings, Database** and press **Reset database password**. Use only letters and numbers.
+2. In Supabase open **Storage, S3** and create a new access key. Leave the old one for now.
+3. In Vercel open **Settings, Environment Variables** and edit `DATABASE_URL`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. Vercel does not show the old values, so copy the whole address again as in step 1 of this guide and put the new password into it. Paste the values straight into Vercel and nowhere else.
+4. Redeploy. When `/api/health` answers `{"ok":true}`, delete the old access key in Supabase.
 
 **Storage limits.** One shop may hold 200 MB of waiting files and all shops together 900 MB, just under the free 1 GB. Customers get a clear message when a limit is reached.
 

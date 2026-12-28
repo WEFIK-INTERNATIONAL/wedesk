@@ -1,0 +1,18 @@
+# Supabase pauses a free project that gets fewer than a few requests a day for a week. Vercel's schedule
+# (vercel.json) already asks the database every 30 minutes. This is a second one that does not depend on it,
+# and GitHub sends an email when the site has a problem. Before the site is set up it stays quiet.
+name: Keep Supabase awake
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          curl -sS --retry 5 --retry-all-errors --max-time 60 -o answer https://wedesk.wefik.in/api/health
+          cat answer
+          grep -qE '"ok":true|settings are missing' answer

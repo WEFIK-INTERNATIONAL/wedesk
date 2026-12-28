@@ -4,7 +4,10 @@ import { spawnSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { after, test } from "node:test";
-import { poolConfig } from "../src/lib/db/index.ts";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { MIGRATIONS, poolConfig } from "../src/lib/db/index.ts";
 import { checkEnv, settingsProblem } from "../src/lib/env.ts";
 import { databaseProblem, storageProblem } from "../src/lib/health.ts";
 
@@ -103,4 +106,18 @@ test("the first build on Vercel works before any setting exists, and fails loudl
   const wrong = run({ VERCEL: "1", DATABASE_URL: "postgresql://u:p@127.0.0.1:1/x" });
   assert.equal(wrong.status, 1);
   assert.match(wrong.stderr, /DATABASE_URL/);
+});
+
+test("Supabase's public web API has no rights on any table, now or later", async () => {
+  const pg = new PGlite();
+  // What a new Supabase project looks like before the first deployment.
+  await pg.exec("create role anon; create role authenticated; alter default privileges in schema public grant all on tables to anon, authenticated;");
+  await migrate(drizzle(pg), { migrationsFolder: MIGRATIONS });
+  await pg.exec("create table added_later (id int)");
+  const { rows } = await pg.query(
+    `select c.relname from pg_class c, unnest(array['anon', 'authenticated']) r
+     where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and has_table_privilege(r, c.oid, 'select, insert, update, delete, truncate')`,
+  );
+  assert.deepEqual(rows, []);
+  await pg.close();
 });
