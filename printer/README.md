@@ -37,17 +37,13 @@ Installed Windows programs notice a new version within a minute and replace them
 
 ## The key of the Android app
 
-Android installs an update only when it is signed with the same key as the version before. Whoever has the key can make updates for every phone, and without it nobody can, so it is not in this repository. Make it once. `keytool` comes with Java and asks for a new password:
+Android installs an update only when it is signed with the same key as the version before. Whoever has the key can make updates for every phone, and without it nobody can, so it is not in this repository. This signs the app that GitHub has built and puts it into `public/`. The first time it makes the key and asks for a new password:
 
 ```bash
-keytool -genkeypair -keystore ~/wedesk-printer.jks -alias wedesk -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=WeDesk Printer"
+./printer/android/sign.sh
 ```
 
-Keep the file and the password in two safe places that are not the same computer. Sign the app that GitHub has built like this. It asks for the password:
-
-```bash
-~/Android/Sdk/build-tools/35.0.0/apksigner sign --ks ~/wedesk-printer.jks --out public/WeDesk-Printer.apk printer/android/build/unsigned/aligned.apk
-```
+Keep the file `~/wedesk-printer.jks` and the password in two safe places that are not the same computer.
 
 If the key is ever lost, every shop has to remove the app once and install the new one.
 
