@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { box, letter, pdf } from "../../test/pdf.mjs";
-import { computers, makeShop, open, printing, send, state, until, wait, wake } from "../../test/site.mjs";
+import { computers, makeShop, open, printing, send, shops, state, until, wait, wake } from "../../test/site.mjs";
 import { certificate, pretend } from "./printer.mjs";
 
 const here = import.meta.dirname;
@@ -45,9 +45,13 @@ async function find(words, exactly = false) {
 const tap = async (words, exactly) => { const n = await find(words, exactly); shell(`input tap ${n.x} ${n.y}`); };
 const front = () => shell(`am start -n ${APP}/.MainActivity`);
 const log = (...more) => adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "DEBUG:F", "ActivityManager:W", ...more, "*:S").toString().slice(-8000);
-/** As Android does it when it needs the memory, and perhaps already has done. The first way is for a shell that is root. */
-const end = () => shell(`p=$(pidof ${APP}); [ -z "$p" ] || kill -9 $p 2>/dev/null || run-as ${APP} kill -9 $p`);
+/** As Android does it when it needs the memory, and perhaps already has done. */
+const end = () => shell(`p=$(pidof ${APP}); [ -z "$p" ] || kill -9 $p`);
+const install = () => adb("install", "-r", path.join(here, "../build/WeDesk-Printer.apk"));
+const down = "svc power stayon false; dumpsys battery unplug; input keyevent 223; dumpsys deviceidle enable; dumpsys deviceidle force-idle";
+const up = "dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent 224; input keyevent 82";
 const ready = (job, seconds = 60) => until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; }, seconds);
+const healthy = () => assert.ok(!shell("logcat -d -b crash").includes(APP), "it never crashed");
 const near = (got, want, by = 4) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${got} instead of ${want}`);
 
 let site, shop, jet, connected = false;
@@ -57,8 +61,9 @@ before(async () => {
   site = await open(4222);
   shop = await makeShop();
   jet = await pretend(4231);
-  if (api < 33) adb("root"), adb("wait-for-device"); // there a shell may not end an app, nor call out names in the network
-  adb("install", "-r", path.join(here, "../build/WeDesk-Printer.apk"));
+  adb("root"); // or it may not end an app, and on old ones not call out names in the network
+  adb("wait-for-device");
+  install();
   if (api >= 33) shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
   if (api >= 33) shell("echo '_ --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome"); // no welcome
   shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; svc power stayon true; input keyevent 82");
@@ -186,8 +191,7 @@ then("tells what is wrong with the printer", async () => {
 });
 
 then("prints with the screen off and the phone asleep", async () => {
-  shell("svc power stayon false; dumpsys battery unplug; input keyevent 223");
-  console.log(shell("dumpsys deviceidle enable; dumpsys deviceidle force-idle"));
+  console.log(shell(down));
   console.log("asleep:", shell("dumpsys deviceidle get deep"));
   await wait(5000);
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
@@ -199,22 +203,44 @@ then("prints with the screen off and the phone asleep", async () => {
   await next.press();
   await ready(next, 90);
   console.log(`asleep, from the press to "ready": ${Date.now() - pressed} ms for both`);
-  shell("dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent 224; input keyevent 82");
+  console.log(shell(`dumpsys deviceidle whitelist -${APP}`)); // the rest is for the phone of somebody who has refused that
+  assert.ok(!shell("dumpsys deviceidle whitelist").includes(APP));
+  shell(up);
 });
 
-then("goes on by itself after Android has ended it for want of memory", async () => {
+then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop is closed", async () => {
+  await shops.updateShop(shop.id, { hours: Array(7).fill(null) });
+  await wake.wakeShop(shop.id);
+  await until("nothing to do", () => site.asks.at(-1).answer.next === 300 || site.asks.at(-1).answer);
+  shell(`input keyevent 3; ${down}`);
+  await wait(5000);
+  const since = Date.now();
+  assert.equal(shell("dumpsys power | grep -c '_LOCK.*wedesk:print' || true"), "0", "nothing keeps it awake");
+  // An alarm makes it build a new line to Supabase. The question before that says that there is none.
+  const woken = () => site.asks.find((a) => a.at > since && !a.ask.listening);
+  await until("the alarm", () => Boolean(woken()) || site.asks.slice(-3).map((a) => [Math.round((a.at - since) / 1000), a.ask.listening]), 1100).catch((e) => { console.log(shell(`dumpsys alarm | grep -A3 ${APP}`)); throw e; });
+  console.log(`woke up after ${Math.round((woken().at - since) / 1000)} seconds`);
+  assert.ok(woken().at - since > 500_000, "not by the alarm");
+  await shops.updateShop(shop.id, { hours: Array(7).fill({ open: "00:00", close: "23:59" }) });
+  shell(up);
+}, { skip: !process.env.NIGHT });
+
+then("goes on by itself after Android has ended it for want of memory, and after an update", async () => {
   shell("input keyevent 3"); // home, so that nobody looks at it
-  await wait(2000);
-  const before = shell(`pidof ${APP}`);
-  end();
-  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
-  await job.press();
-  await ready(job, 120);
-  assert.notEqual(shell(`pidof ${APP}`), before);
+  await wait(15_000); // for some seconds an app that was on the screen may do more than others
+  for (const over of [end, install]) {
+    const before = shell(`pidof ${APP}`);
+    over();
+    const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+    await job.press();
+    await ready(job, 120);
+    assert.notEqual(shell(`pidof ${APP}`), before);
+  }
   assert.equal(site.hellos.length, 1, "it is still connected");
 });
 
 then("goes on by itself after the phone was switched off", async () => {
+  healthy(); // a restart forgets it
   adb("reboot");
   await wait(5000);
   adb("wait-for-device");
@@ -236,4 +262,6 @@ then("disconnects", async () => {
   await find("Print from this phone");
   assert.equal(await computers.getComputer(shop.id), null);
   assert.equal(shell(`dumpsys activity services ${APP} | grep -c isForeground=true || true`), "0");
+  await wait(35_000); // its last search for printers is over by then
+  healthy();
 });
