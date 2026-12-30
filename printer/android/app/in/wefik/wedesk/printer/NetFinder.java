@@ -7,16 +7,16 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Finds printers by what they call out in the Wi-Fi (mDNS), as computers do. Everything here happens on the main thread. */
@@ -31,7 +31,7 @@ final class NetFinder implements Finder {
     private final Map<String, String> found = new ConcurrentHashMap<>();
     private final List<NsdManager.DiscoveryListener> open = new ArrayList<>();
     private final Queue<NsdServiceInfo> names = new ArrayDeque<>();
-    private final Set<String> asked = new HashSet<>(); // and not answered yet
+    private final Map<String, long[]> asked = new HashMap<>(); // and not answered yet: when to ask again, and the pause before that
     private final Runnable look = this::look, rest = this::rest;
     private NsdManager.ResolveListener asking;
     private boolean again;
@@ -107,16 +107,23 @@ final class NetFinder implements Finder {
 
     /**
      * Android asks for one address at a time. A printer that is switched off can still be in its list of names. It never answers,
-     * and nobody may ask for another one before it does, except through a new manager. When it is switched on, it answers after all.
+     * and nobody may ask for another one before it does, except through a new manager. Those are never given back, so a name
+     * that stays silent is asked again after 10, 20, 40 minutes and so on. Mostly it answers by itself once it is switched on.
      */
     @SuppressWarnings("deprecation") // the new way exists from Android 14 on, and the old one still works there
     private void ask() {
         if (over || asking != null) return;
         NsdServiceInfo next = names.poll();
-        while (next != null && asked.contains(next.getServiceName() + next.getServiceType())) next = names.poll();
         if (next == null) return;
         String who = next.getServiceName() + next.getServiceType();
-        asked.add(who);
+        long now = SystemClock.elapsedRealtime();
+        long[] before = asked.get(who);
+        if (before != null && now < before[0]) {
+            ask();
+            return;
+        }
+        long pause = before == null ? REST : 2 * before[1];
+        asked.put(who, new long[] {now + pause, pause});
         NsdManager.ResolveListener mine = asking = new NsdManager.ResolveListener() {
             @Override public void onServiceResolved(NsdServiceInfo info) { main.post(() -> known(this, who, info)); }
             @Override public void onResolveFailed(NsdServiceInfo info, int code) { main.post(() -> known(this, who, null)); }
