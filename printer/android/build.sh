@@ -21,7 +21,10 @@ find "$out/classes" -name '*.class' > "$out/class-files"
 node test/api.mjs "$tools/dexdump" "$platform/data/api-versions.xml" "$out/classes.dex"
 
 (cd "$out" && zip -q app.apk classes.dex)
-if [[ -d build/lib ]]; then (cd build && zip -q -r app/app.apk lib); else echo "build/lib is missing: this app cannot print PDF files" >&2; fi
+if [[ -d build/lib ]]; then (cd build && zip -q -r app/app.apk lib); else
+  echo "build/lib is missing: this app cannot print PDF files" >&2
+  [[ ${1:-} == --debuggable ]] || exit 1
+fi
 "$tools/zipalign" -f -P 16 4 "$out/app.apk" "$out/aligned.apk"
 
 if [[ -n ${WEDESK_KEYSTORE:-} ]]; then
