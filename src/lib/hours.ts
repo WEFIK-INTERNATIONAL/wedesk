@@ -41,6 +41,13 @@ const ANY_DAY: DayHours = { open: "07:00", close: "23:00" };
 /** Nobody is expected at the counter: outside the shop's hours, or at night if it has not set any. */
 export const asleep = (hours: Hours, now = new Date()) => openState(hours.length === 7 ? hours : Array<DayHours>(7).fill(ANY_DAY), now).state === "closed";
 
+const HOUR_MS = 60 * 60 * 1000;
+/**
+ * The program that prints may rest. Not in the hour before opening and the one after closing: no shop is that exact, and
+ * a phone that sleeps looks for work only every 10 to 18 minutes.
+ */
+export const resting = (hours: Hours, now = new Date()) => [-HOUR_MS, 0, HOUR_MS].every((ms) => asleep(hours, new Date(now.getTime() + ms)));
+
 /** When the shop can next look at a job: now if it is open, otherwise its next opening. */
 export function nextOpening(hours: Hours, now = new Date()): Date {
   const s = openState(hours, now);

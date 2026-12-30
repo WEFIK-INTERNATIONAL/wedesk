@@ -65,7 +65,7 @@ async function connect(shopId: string, printers = [LASER, INKJET]) {
 }
 const look = async (shopId: string, jobId: string) => (await J.getJob(shopId, jobId))!;
 const states = async (shopId: string, jobId: string) => (await look(shopId, jobId)).files.map((f) => (f.print ? [f.print.state, f.print.note].filter(Boolean).join(" ") : "never"));
-const ago = async (table: typeof files | typeof computers, column: string, id: string, minutes: number) =>
+const ago = async (table: typeof files | typeof jobs | typeof computers, column: string, id: string, minutes: number) =>
   (await getDb()).execute(sql`update ${table} set ${sql.identifier(column)} = ${sql.identifier(column)} - make_interval(mins => ${minutes}) where id = ${id}`);
 
 test("a computer can do nothing until the owner accepts it, and the code works once", async () => {
@@ -429,6 +429,25 @@ test("a test page goes through the same line", async () => {
   assert.equal((await pc.ask()).work, null);
   await pc.ask({ reports: [{ file: "test", state: "failed", note: "offline" }] });
   assert.deepEqual({ ...(await C.getComputer(shop.id))!.test!, at: "" }, { which: "color", state: "failed", note: "offline", at: "" });
+});
+
+test("a closed shop lets the program rest, unless somebody is still at work", async () => {
+  const shop = await makeShop({ hours: Array(7).fill(null) });
+  const pc = await connect(shop.id);
+  assert.equal((await pc.ask()).next, 300);
+  const mine = (await C.getComputer(shop.id))!;
+  await ago(computers, "seen_at", mine.id, 19);
+  assert.equal(C.printerView((await C.getComputer(shop.id))!, shop.hours).online, true, "a phone that sleeps wakes up every 10 to 18 minutes");
+  await ago(computers, "seen_at", mine.id, 2);
+  assert.equal(C.printerView((await C.getComputer(shop.id))!, shop.hours).online, false);
+
+  const job = await send(shop.id);
+  assert.equal((await pc.ask()).next, 300, "a customer who sends something at night wakes nobody");
+  await P.printJob(shop, job.id);
+  await pc.done((await pc.ask()).work!.file);
+  assert.ok((await pc.ask()).next <= 20, "somebody has just printed");
+  await ago(jobs, "changed_at", job.id, 61);
+  assert.equal((await pc.ask()).next, 300);
 });
 
 test("the computer is woken over Supabase, with the public key and nothing else", async () => {

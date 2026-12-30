@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
 import { getComputer, printerView } from "./computers.ts";
 import { computers, files, getDb, jobs, shops, type Computer, type FileRow, type Shop, type Tx } from "./db/index.ts";
-import { asleep } from "./hours.ts";
+import { asleep, resting } from "./hours.ts";
 import { moveJob, openFile } from "./jobs.ts";
 import type { FileType } from "./limits.ts";
 import { pagesInRange } from "./price.ts";
@@ -244,9 +244,13 @@ const clock = (at: Date) => at.toLocaleTimeString("en-IN", { timeZone: "Asia/Kol
  * ponytail: without Realtime a busy shop costs up to 200,000 questions a month. Set SUPABASE_PUBLISHABLE_KEY.
  */
 async function pause(shop: Shop, listening: boolean): Promise<number> {
-  if (asleep(shop.hours)) return 300;
-  if (listening) return 60;
   const db = await getDb();
+  if (resting(shop.hours)) {
+    // Whoever has served somebody within the last hour is still there, whatever the shop's hours say.
+    const [late] = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.shopId, shop.id), inArray(jobs.status, ["processing", "ready", "completed"]), gt(jobs.changedAt, sql`now() - interval '1 hour'`))).limit(1);
+    if (!late) return 300;
+  }
+  if (listening) return 60;
   const [waiting] = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.shopId, shop.id), eq(jobs.kind, "print"), eq(jobs.status, "received"))).limit(1);
   return waiting ? 5 : 20;
 }

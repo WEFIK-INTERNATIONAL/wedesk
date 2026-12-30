@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { digest, randomToken } from "./auth.ts";
 import { computers, files, getDb, shops, type Computer, type Shop, type Tx } from "./db/index.ts";
-import { asleep, type Hours } from "./hours.ts";
+import { resting, type Hours } from "./hours.ts";
 import type { Printer, PrinterView, PrintNote, System } from "./printer.ts";
 
 // The computer in the shop that the printers are connected to. It introduces itself, and an owner who is logged in
@@ -103,7 +103,7 @@ export async function readComputer(key: string): Promise<{ computer: Computer; s
 const MINUTE = 60_000;
 export function printerView(computer: Computer, hours: Hours, now = new Date()): PrinterView {
   const find = (name: string | null) => computer.printers.find((p) => p.name === name) ?? null;
-  // It asks once a minute, and every five minutes while the shop is asleep. See lib/printing.ts.
-  const slow = asleep(hours, now) || asleep(hours, new Date(now.getTime() - 10 * MINUTE));
-  return { name: computer.name, system: computer.system, online: now.getTime() - computer.seenAt.getTime() < (slow ? 12 : 3) * MINUTE, bw: find(computer.bw), color: find(computer.color) };
+  // It asks once a minute, and while it may rest every five, or on a phone every 10 to 18. See lib/printing.ts.
+  const slow = resting(hours, now) || resting(hours, new Date(now.getTime() - 20 * MINUTE));
+  return { name: computer.name, system: computer.system, online: now.getTime() - computer.seenAt.getTime() < (slow ? 20 : 3) * MINUTE, bw: find(computer.bw), color: find(computer.color) };
 }

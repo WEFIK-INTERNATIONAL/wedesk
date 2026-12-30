@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { deflateSync } from "node:zlib";
 import { fetchFile, forgetFile } from "../src/components/dashboard/print-file.ts";
 import { cleanName, contentDisposition, downloadName, sniff } from "../src/lib/files.ts";
-import { asleep, clock, istDate, istDayRange, nextOpening, openState, type Hours } from "../src/lib/hours.ts";
+import { asleep, clock, istDate, istDayRange, nextOpening, openState, resting, type Hours } from "../src/lib/hours.ts";
 import { dictionaries, fill, pickLocale } from "../src/lib/i18n/index.ts";
 import { BOARDS } from "../src/lib/look.ts";
 import { pace } from "../src/lib/pace.ts";
@@ -110,6 +110,8 @@ test("a shop sleeps outside its hours, or at night when it has not set any", () 
   const week: Hours = [day, day, day, day, day, day, null];
   assert.deepEqual([asleep(week, at("08:59")), asleep(week, at("09:00")), asleep(week, at("21:00"))], [true, false, true]);
   assert.deepEqual([asleep([], at("06:59")), asleep([], at("07:00")), asleep([], at("22:59")), asleep([], at("23:00"))], [true, false, false, true]);
+  assert.deepEqual([resting(week, at("07:59")), resting(week, at("08:00")), resting(week, at("21:59")), resting(week, at("22:00"))], [true, false, false, true], "the printing program is awake an hour earlier and stays an hour longer");
+  assert.ok(!resting(Array(7).fill({ open: "00:00", close: "23:59" }), at("23:59")), "one minute at midnight is no night");
 });
 
 test("a download that fails late does not throw away the newer one", async () => {
