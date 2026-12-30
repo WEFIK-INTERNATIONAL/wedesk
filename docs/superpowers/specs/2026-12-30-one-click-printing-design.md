@@ -21,8 +21,8 @@ Without the program everything stays as it is today: print window on a computer,
 
 - Windows 10 and 11, no administrator rights, nothing else to install.
 - Free: no paid service. One new optional setting (`SUPABASE_PUBLISHABLE_KEY`).
-- One computer per shop. It can use any printer Windows knows, also one on the network.
-- Not part of this: Mac, Linux, printing without a computer, turning paper over by hand on printers that print one side only. Such a job is printed through the browser's print window as today. Lamination and cutting machines have no connection.
+- One computer or phone per shop. A computer can use any printer Windows knows, also one on the network.
+- Not part of this: Mac, Linux, iPhones (Apple allows such an app only in its store and with a paid account), turning paper over by hand on printers that print one side only. Such a job is printed through the browser's print window as today. Lamination and cutting machines have no connection.
 - What would make it a failure: a page printed with parts missing, a job printed twice without being asked, the papers of one customer on the wrong printer in the wrong colour, one odd file that stops the whole shop, or a stranger's computer receiving customers' files.
 
 ## Ways that were considered
@@ -71,6 +71,21 @@ job is "Ready"  <----  all files done      <-------     reports done, or what is
 
 GitHub builds and tests it on Windows from the source in this repository. The finished file is kept in `public/`, so the site and the program always fit together and the download does not depend on GitHub. A test fails when the file and its source no longer belong together.
 
+## Shops without a computer
+
+Asked for by the owner on the same day: "some shop connects and use their phone for print instead pc, so make sure we solve seemlessly everyone's issues".
+
+A web page on a phone cannot reach a printer, it can only open the phone's print menu. So there is an Android app, **WeDesk Printer**, that does what the Windows program does and speaks to the site in the same way (`system: "android"` in hello). The dashboard, the Print button, stop, trouble and automatic printing are the same. The phone that presses Print can be the phone that prints.
+
+- It prints straight to a printer in the shop's Wi-Fi with IPP, the language behind AirPrint and Mopria, which Wi-Fi printers of the last ten years speak. No print menu, no app of the printer's maker. Pages go as PWG Raster or Apple Raster (URF).
+- It finds printers by itself (mDNS). A printer that hides can be added by its address.
+- Android's own PDF component leaves out signature stamps and filled-in fields on Android 8 to 14, so the app draws with PDFium too, in a process without any rights (`isolatedProcess`).
+- It stays awake as a foreground service of the kind `connectedDevice`, starts after a restart, and asks to be left out of battery saving. Some makers (Xiaomi, Vivo, Oppo, Realme) stop such apps anyway until their own switch is set. The app says which one, and the dashboard has a button that opens it again.
+- Plain Java and one C file, no libraries besides PDFium, built with the SDK's own tools. `core/` has no Android in it and is tested on any computer against CUPS' pretend printer.
+- Handed out from our site. Android asks before it installs an app that is not from the Play Store. From 2027 Google wants to know every developer by name, also in India.
+- Updates: the app says that there is a new version. Android only accepts one that is signed with the same key, so the key must never be lost. It is not in this repository.
+- iPhones, and printers without Wi-Fi: the share menu, as before, but for all files of a job at once.
+
 ## Safety
 
 - The key is stored as a hash on the server and encrypted by Windows on the computer.
@@ -81,6 +96,7 @@ GitHub builds and tests it on Windows from the source in this repository. The fi
 ## Tests
 
 - Rules, order, double clicks, two shops, stop, restart, late, automatic printing: on the built-in Postgres.
+- The Android app: its core against CUPS' `ippeveprinter` and the real server code, the whole app in an emulator on GitHub.
 - On GitHub's Windows computers: the program against the real server, with pretend printers, looking at what arrives: pages, copies, sides, colour, position.
 - Screens at 320, 360 and 390 pixels, sideways, and in Safari's engine.
 - Not possible here: a real printer. That is the owner's part.
