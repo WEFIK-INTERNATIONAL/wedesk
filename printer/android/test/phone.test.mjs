@@ -218,7 +218,10 @@ test("goes on by itself after the phone was switched off", { skip: !process.env.
 });
 
 test("disconnects", async () => {
+  if (api >= 33) shell(`pm revoke ${APP} android.permission.POST_NOTIFICATIONS`); // which also ends the app
   front();
+  if (api >= 33) await find("Allow notifications");
+  picture("8-no-notifications");
   await tap("Disconnect this phone");
   await tap("Disconnect", true);
   await until("goodbye", () => site.goodbyes === 1 || site.goodbyes);

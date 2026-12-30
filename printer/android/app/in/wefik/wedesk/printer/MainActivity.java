@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -152,11 +153,11 @@ public final class MainActivity extends Activity implements Screen, ServiceConne
 
     private void battery() {
         text("When the screen is off", 17, INK, true, 0);
-        String more = maker();
+        String more = (getSystemService(NotificationManager.class).areNotificationsEnabled() ? "" : "Allow notifications for this app. Many phones end an app that shows none. ") + maker();
         boolean free = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
         text(free ? "Android lets this app print all day." : "Android stops apps to save power. Let this one go on, or it stops printing after a while.", 15, SOFT, false, 8);
         if (!free) button("Let it print all day", false, this::letItRun);
-        if (more == null) return;
+        if (more.isEmpty()) return;
         text(more, 15, SOFT, false, 12);
         button("Open the settings of this app", false, () -> start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
     }
@@ -173,7 +174,7 @@ public final class MainActivity extends Activity implements Screen, ServiceConne
             case "samsung": return "On this phone also set Battery to Unrestricted.";
             case "huawei": case "honor": return "On this phone also set App launch to Manage manually, with all three switches on.";
             case "tecno": case "infinix": case "itel": return "On this phone also allow Auto-start in Phone Master.";
-            default: return null;
+            default: return "";
         }
     }
 
