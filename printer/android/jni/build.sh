@@ -39,4 +39,7 @@ for kind in "$@"; do
     if [[ $kind != armeabi-v7a ]] && "$bin/llvm-readelf" -lW "$pdfium/lib/libpdfium.so" | awk '/LOAD/ && $NF != "0x4000" && $NF != "0x10000" { bad = 1 } END { exit !bad }'; then echo "This PDFium does not fit phones with 16 KB pages." >&2; exit 1; fi
   fi
   cp "$pdfium/lib/libpdfium.so" "$to/"
+  # While Android loads a library it clears the rest of the last page. Pretend phones with 16 KB pages crash when that is
+  # behind the end of the file.
+  truncate -s %16384 "$to"/*.so
 done

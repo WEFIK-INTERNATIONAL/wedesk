@@ -45,7 +45,14 @@ jobs:
       - run: node --test printer/android/test/core.test.mjs
 
   android-phone:
-    strategy: { fail-fast: false, matrix: { include: [{ api: 26, image: "default" }, { api: 35, image: "google_apis" }] } }
+    # Old and new, small and large pages of memory. The last two translate what is made for ARM, the processors of real phones.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 26, image: default, arch: x86_64, abi: x86_64 }
+          - { api: 30, image: google_apis, arch: x86, abi: armeabi-v7a }
+          - { api: 35, image: google_apis_ps16k, arch: x86_64, abi: arm64-v8a }
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -53,7 +60,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci --no-audit --no-fund
-      - run: ./printer/android/jni/build.sh x86_64
+      - run: ./printer/android/jni/build.sh ${{ matrix.abi }}
       - run: ./printer/android/build.sh --debuggable
       - name: Print from a pretend phone
         env: { REBOOT: "1" }
@@ -63,7 +70,7 @@ jobs:
           export ANDROID_AVD_HOME=$HOME/avd PATH=$ANDROID_HOME/platform-tools:$PATH
           mkdir -p $ANDROID_AVD_HOME
           sdk=$ANDROID_HOME/cmdline-tools/latest/bin
-          image="system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64"
+          image="system-images;android-${{ matrix.api }};${{ matrix.image }};${{ matrix.arch }}"
           yes | $sdk/sdkmanager --install emulator platform-tools "$image" > /dev/null
           echo no | $sdk/avdmanager create avd -n phone -k "$image" -d pixel_5
           try() {
