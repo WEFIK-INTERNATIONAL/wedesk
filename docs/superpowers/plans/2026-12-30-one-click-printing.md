@@ -1,6 +1,6 @@
 # One-click printing: implementation plan
 
-> **For agentic workers:** steps use checkbox (`- [ ]`) syntax for tracking. Each task names its files and what neighbours rely on.
+> **For agentic workers:** steps use checkbox (`- [x]`) syntax for tracking. Each task names its files and what neighbours rely on.
 
 **Goal:** One click in WeDesk prints a whole job on the shop's own printers, with the customer's settings.
 
@@ -92,66 +92,68 @@ printJob(shop, jobId, fileId?): Promise<boolean>; stopJob(shopId, jobId); printT
 // jobs.ts: every file of a JobView has print: { state: PrintState; note: PrintNote | null; at: string } | null
 ```
 
-- [ ] Write `tests/printing.test.ts`, one test for each line: accepting (code works once, expires after 15 minutes, a second computer replaces the first and ends its key, printers are chosen sensibly, a fax is never the first choice); printing in the order of the presses; a double click prints once; a second press prints only what is not done yet, and everything again when all is done; obstacles are refused on the server too; all done makes the job ready, by itself only from "processing"; trouble is shown and passes; stop before and during; restart marks, never repeats; late presses are dropped; deleted files and cancelled jobs are not handed out; another shop's files cannot be read, reported or stopped; automatic printing with each of its conditions; names with backslashes and Hindi letters survive.
-- [ ] See them fail, write the code, see them pass, run all tests, lint and types.
-- [ ] Commit.
+- [x] Write `tests/printing.test.ts`, one test for each line: accepting (code works once, expires after 15 minutes, a second computer replaces the first and ends its key, printers are chosen sensibly, a fax is never the first choice); printing in the order of the presses; a double click prints once; a second press prints only what is not done yet, and everything again when all is done; obstacles are refused on the server too; all done makes the job ready, by itself only from "processing"; trouble is shown and passes; stop before and during; restart marks, never repeats; late presses are dropped; deleted files and cancelled jobs are not handed out; another shop's files cannot be read, reported or stopped; automatic printing with each of its conditions; names with backslashes and Hindi letters survive.
+- [x] See them fail, write the code, see them pass, run all tests, lint and types.
+- [x] Commit.
 
 ### Task 2: Routes and waking
 
 **Files:** create `src/app/api/printer/route.ts`, `src/app/api/printer/hello/route.ts`, `src/app/api/printer/files/[id]/route.ts`. Change `src/app/api/queue/route.ts` (answer gets `printer: PrinterView | null`, also part of the stamp), `src/app/api/s/[slug]/jobs/route.ts` (automatic printing after the answer), `src/app/dashboard/actions.ts` (`printNow(jobId, fileId?)`, `stopPrinting(jobId)`, both return `JobAnswer`; cancelling also stops).
 
-- [ ] Test against a running server with `curl`: hello, accept, work, bytes, reports, wrong key 401, other shop 410.
-- [ ] A secret Supabase key in `SUPABASE_PUBLISHABLE_KEY` is never handed out, and `/api/health` says so.
-- [ ] Commit.
+- [x] Test against a running server with `curl`: hello, accept, work, bytes, reports, wrong key 401, other shop 410.
+- [x] A secret Supabase key in `SUPABASE_PUBLISHABLE_KEY` is never handed out, and `/api/health` says so.
+- [x] Commit.
 
 ### Task 3: Printer page: install and accept
 
 **Files:** create `src/app/dashboard/printer/page.tsx`, `src/app/dashboard/printer/actions.ts`, `src/components/dashboard/printer-page.tsx`, `src/components/dashboard/printer-card.tsx`. Change `src/components/dashboard/settings.tsx`, the login page, form and action (come back to `/dashboard/printer?code=...`, nowhere else), `src/app/dashboard/page.tsx`.
 
-- [ ] States: nothing connected (download, steps, what Windows will say, field for the code), request (name, code, printers, Accept, Refuse, "replaces ..."), expired request, connected (choose printers with what they can do, two switches, test page, disconnect), not answering since.
-- [ ] Card on the job list: once per device, "Not now" is remembered, not together with the messages card.
-- [ ] Look at it at 320, 360, 390 and 1280 pixels and in WebKit.
-- [ ] Commit.
+- [x] States: nothing connected (download, steps, what Windows will say, field for the code), request (name, code, printers, Accept, Refuse, "replaces ..."), expired request, connected (choose printers with what they can do, two switches, test page, disconnect), not answering since.
+- [x] Card on the job list: once per device, "Not now" is remembered, not together with the messages card.
+- [x] Look at it at 320, 360, 390 and 1280 pixels and in WebKit.
+- [x] Commit.
 
 ### Task 4: Print button in the list and in the job
 
 **Files:** change `src/components/dashboard/queue.tsx`, `src/components/dashboard/job-panel.tsx`, `src/components/dashboard/text.ts`.
 
-- [ ] List: a Print button beside every new or failed job that can go to the printer; states "In line", "Printing", trouble, "Not printed"; after a press a note with Stop.
-- [ ] Job: one big Print for the whole job, Print for one file, Stop, reason in words, and the print window for what the program cannot do.
-- [ ] Without a computer nothing changes: compare with screenshots from before.
-- [ ] Commit.
+- [x] List: a Print button beside every new or failed job that can go to the printer; states "In line", "Printing", trouble, "Not printed"; after a press a note with Stop.
+- [x] Job: one big Print for the whole job, Print for one file, Stop, reason in words, and the print window for what the program cannot do.
+- [x] Without a computer nothing changes: compare with screenshots from before.
+- [x] Commit.
 
 ### Task 5: Drawing pages (`printer/render/`)
 
 **Produces:** `render.exe`, x86. Reads a header line of JSON and the file's bytes from standard input, writes pages to standard output. Protocol in `printer/Pages.cs`, shared by both programs.
 
-- [ ] Fit to the printable area, centred, turned by 90 degrees when it lies on its side; `PrintScaling None` keeps the true size; photos keep 8 mm to the edge, follow their EXIF turn and are not blown up beyond 96 dots per inch.
-- [ ] Forms and annotations are drawn (`FORM_*`, `FPDF_ANNOT`, `FPDF_FFLDraw`), JavaScript is not in the build.
-- [ ] Low integrity before the first byte of a stranger's file is read. Exit codes: 0 fine, 2 cannot be opened, 3 password, 4 no such pages.
-- [ ] Commit.
+- [x] Fit to the printable area, centred, turned by 90 degrees when it lies on its side; `PrintScaling None` keeps the true size; photos keep 8 mm to the edge, follow their EXIF turn and are not blown up beyond 96 dots per inch.
+- [x] Forms and annotations are drawn (`FORM_*`, `FPDF_ANNOT`, `FPDF_FFLDraw`), JavaScript is not in the build.
+- [x] Low integrity before the first byte of a stranger's file is read. Exit codes: 0 fine, 2 cannot be opened, 3 password, 4 no such pages.
+- [x] Commit.
 
 ### Task 6: The program (`printer/`)
 
-- [ ] Install after asking, start with Windows, one instance, remove, update itself.
-- [ ] Connect: hello, open the browser, show the code, wait for Accept. Later: ask for work, listen, print, follow the Windows print job, report. Lost internet: keep reports and send them later.
-- [ ] Copies by the driver when it says it can, otherwise by us, each on a new sheet.
-- [ ] Commit.
+- [x] Install after asking, start with Windows, one instance, remove, update itself.
+- [x] Connect: hello, open the browser, show the code, wait for Accept. Later: ask for work, listen, print, follow the Windows print job, report. Lost internet: keep reports and send them later.
+- [x] Copies by the driver when it says it can, otherwise by us, each on a new sheet.
+- [x] Commit.
 
 ### Task 7: Tests on Windows
 
 **Files:** create `.github/workflows/printer.yml`, `printer/test/`.
 
-- [ ] Build, then run the real site with its built-in database on the Windows computer, connect the real program, send jobs as a customer, press Print, and compare what the pretend printers received.
-- [ ] Pictures of the program's window at 100 and 150 percent.
-- [ ] Install, start again, update and remove leave nothing behind.
+- [x] Build, then run the real site with its built-in database on the Windows computer, connect the real program, send jobs as a customer, press Print, and compare what the pretend printers received.
+- [x] Pictures of the program's window at 100 and 150 percent.
+- [x] Install, start again, update and remove leave nothing behind.
 
 ### Task 8: Words
 
 **Files:** change `src/app/page.tsx`, `src/components/landing/*`, `src/app/privacy/page.tsx`, `SETUP.md`, `.env.example`. Create `printer/README.md`.
 
-- [ ] Every sentence on the site is true again: "Does it print by itself?", "What do I need?", privacy.
+- [x] Every sentence on the site is true again: "Does it print by itself?", "What do I need?", privacy.
 
 ### Task 9: Together
 
-- [ ] Put the tested exe into `public/`, test that it belongs to the source, full test run, review by fresh eyes, push, look at the live site.
+- [x] Put the tested exe into `public/`, test that it belongs to the source, full test run, review by fresh eyes, push, look at the live site.
+
+Done on 30 December 2026. What the plan did not foresee: an Android app for shops without a computer, `printer/android/`, built the same way and tested on emulated Android 8 and 15. It goes to `public/` as soon as it has its signature. Open are a real printer and a real phone.
