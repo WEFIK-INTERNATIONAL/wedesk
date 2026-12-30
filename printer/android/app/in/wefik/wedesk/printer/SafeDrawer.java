@@ -43,7 +43,7 @@ final class SafeDrawer implements Drawer {
             context.unbindService(link);
             for (ParcelFileDescriptor p : new ParcelFileDescriptor[] {order[0], picture[0], picture[1]}) p.close();
         };
-        boolean fine = false;
+        boolean asked = false, fine = false;
         try {
             if (!context.bindService(new Intent(context, DrawService.class), link, Context.BIND_AUTO_CREATE)) throw new IOException("no service");
             IBinder binder = service.poll(20, TimeUnit.SECONDS);
@@ -54,6 +54,7 @@ final class SafeDrawer implements Drawer {
             new Messenger(binder).send(pipes);
             order[0].close(); // the other process has them now
             picture[1].close();
+            asked = true;
             new Thread(() -> {
                 try (DataOutputStream to = new DataOutputStream(new BufferedOutputStream(new ParcelFileDescriptor.AutoCloseOutputStream(order[1])))) {
                     Picture.write(to, type, file, range, color, sheet);
@@ -68,6 +69,7 @@ final class SafeDrawer implements Drawer {
         } catch (InterruptedException | RemoteException e) {
             throw new IOException(e);
         } finally {
+            if (!asked) order[1].close();
             if (!fine) end.close();
         }
     }
