@@ -101,7 +101,7 @@ Shops can install a free program on a Windows computer, or a free app on an Andr
 
 With this key a press on Print wakes the shop's computer or phone within a second. Without it printing works too, but the program has to ask every few seconds, and that uses up the free plan. Supabase's free plan lets 200 computers and phones listen at the same time.
 
-**The key of the Android app.** Android installs an update only when it is signed with the same key as before, so the app has a key of its own that only you have. [printer/README.md](printer/README.md#the-key-of-the-android-app) says how to make it and how to keep it.
+**The key of the Android app.** Android installs an update only when it is signed with the same key as before, so the app has a key of its own that only you have. The site offers the app as soon as it is signed. Until then it speaks only of the Windows program. [printer/README.md](printer/README.md#the-key-of-the-android-app) has the one command that makes the key and signs the app, and says how to keep the key.
 
 ## 7. Before the first real shop
 

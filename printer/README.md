@@ -31,7 +31,7 @@ They print a shop's jobs when somebody presses Print in WeDesk: a program for Wi
    gh run download --name android-app --dir printer/android/build/unsigned
    ```
 
-   The app still needs its signature, see below. `npm test` fails when a program in `public/` was not built from this source.
+   The app still needs its signature, see below. The site offers it as soon as it is in `public/`. `npm test` fails when a program in `public/` was not built from this source.
 
 Installed Windows programs notice a new version within a minute and replace themselves when nothing is printing. The Android app says that there is a new one, and its owner has to tap.
 

@@ -17,6 +17,8 @@ next-env.d.ts
 .DS_Store
 npm-debug.log*
 
+# The key of the Android app is never in here.
+*.jks
 # What printer/build.ps1 makes. The finished program is in public/.
 printer/build/
 printer/**/bin/
