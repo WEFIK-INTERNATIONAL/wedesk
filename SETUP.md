@@ -133,7 +133,7 @@ Printing with one press, on a Windows computer with a real printer:
 Printing with one press, on an Android phone with a Wi-Fi printer:
 
 - [ ] Open **Printer** in WeDesk on that phone, download the app and install it. Android asks whether the browser may install apps. Allow it for this once.
-- [ ] Accept the phone in WeDesk. The printer appears by itself. If not, add it by its address, which most printers show on their screen.
+- [ ] Open the app, tap **Connect to my shop** and allow notifications. Accept the phone in WeDesk. The printer appears by itself within half a minute. If it does not, add it by its address, which most printers show on their screen.
 - [ ] Do the same tests as above. Do one of them half an hour after the phone's screen went dark. If nothing happens then, the app says which switch this phone needs.
 - [ ] Restart the phone and press Print on another device.
 
@@ -144,6 +144,8 @@ Sending, opening and deleting files was tested on a real Supabase project on 28 
 **Usage.** Look once a week. In Vercel open **Usage**: requests should stay under 1 million, Fast Origin Transfer under 10 GB and Active CPU under 4 hours a month. In Supabase open [your organization's usage](https://supabase.com/dashboard/org/_/usage): egress should stay under 5 GB. At about 70 percent it is time for the paid plans.
 
 **What uses it up.** An open job list asks for news every 12 seconds while there is work, every 30 seconds when it is quiet and every 5 minutes while the shop is closed. That is 40,000 to 80,000 requests a month for each shop. One job, from scanning to payment, adds about 50. Its file counts once when it is sent and once when it is opened. Viewing and then printing is one download. A printing program adds about 25,000 requests a month for each shop when `SUPABASE_PUBLISHABLE_KEY` is set, and up to 200,000 when it is not.
+
+**The Wi-Fi of the printer.** What goes to a printer over Wi-Fi is usually not encrypted, whether a computer, a phone or our app sends it. Tell shops to keep customers out of that Wi-Fi, or to give them the guest Wi-Fi that most routers have.
 
 **The two printing programs.** They open files from strangers, so bring the part that draws PDF files up to date every few months. [printer/README.md](printer/README.md) says how. Windows warns when somebody opens the program for the first time, and a few Windows 11 computers refuse it. Both end when it is in the Microsoft Store. From 2027 on Google wants to know everybody who hands out an Android app outside its store, also in India, so you will have to register there with your name.
 

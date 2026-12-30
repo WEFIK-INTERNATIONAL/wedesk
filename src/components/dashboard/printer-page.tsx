@@ -102,12 +102,13 @@ function Install({ address }: { address: string }) {
             <Steps file={APP.file} label="Download the app">
               <li>Download it. If the phone warns about the file, tap <b>Download anyway</b>.</li>
               <li>Open it. Android asks whether your browser may install apps. Allow it, go back and tap <b>Install</b>. If Play Protect does not know the app, tap <b>More details</b>, then <b>Install anyway</b>.</li>
-              <li>Open WeDesk Printer and tap <b>Connect to my shop</b>. WeDesk opens again and asks you to accept this phone.</li>
+              <li>Open WeDesk Printer and tap <b>Connect to my shop</b>. If Android asks about notifications, tap <b>Allow</b>. WeDesk opens again and asks you to accept this phone.</li>
             </Steps>
           ) : (
             <Elsewhere address={address} scan>Open this page on the Android phone, and log in there.</Elsewhere>
           )}
-          <p className="mt-5 text-sm text-soft">On an iPhone Print opens the iPhone&apos;s own print menu, as before. Apple does not allow more.</p>
+          <p className="mt-5 text-sm text-soft">Do not give customers the password of this Wi-Fi. Somebody who knows how can read what goes to a printer in the same Wi-Fi.</p>
+          <p className="mt-3 text-sm text-soft">On an iPhone Print opens the iPhone&apos;s own print menu, as before. Apple does not allow more.</p>
         </>
       )}
     </section>

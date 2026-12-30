@@ -199,7 +199,7 @@ test("goes on by itself after Android has ended it for want of memory", async ()
   shell("input keyevent 3"); // home, so that nobody looks at it
   await wait(2000);
   const before = shell(`pidof ${APP}`);
-  shell(`run-as ${APP} kill -9 ${before}`);
+  shell(`kill -9 ${before} 2>/dev/null || run-as ${APP} kill -9 ${before}`); // the first way for a shell that is root
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
   await job.press();
   await ready(job, 120);
