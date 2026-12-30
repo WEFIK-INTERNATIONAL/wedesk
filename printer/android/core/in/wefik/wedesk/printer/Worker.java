@@ -58,6 +58,7 @@ final class Worker {
     private String shop, newer;
     private Object told;
     private Screen.State shown;
+    private int listed; // printers on that screen
 
     Worker(String site, String version, String device, Memory memory, Finder finder, Drawer drawer, Screen screen) {
         this.site = new Site(site);
@@ -131,8 +132,10 @@ final class Worker {
 
     private void show(Screen.State.Kind kind, String code, String shop, String line, boolean awake) {
         Screen.State state = new Screen.State(kind, code, shop, line, awake, newer);
-        if (state.same(shown)) return;
+        int found = printers.all().size();
+        if (state.same(shown) && found == listed) return;
         shown = state;
+        listed = found;
         screen.show(state);
     }
 

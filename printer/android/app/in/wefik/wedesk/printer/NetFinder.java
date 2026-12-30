@@ -34,7 +34,8 @@ final class NetFinder implements Finder {
     private final Set<String> asked = new HashSet<>(); // and not answered yet
     private final Runnable look = this::look, rest = this::rest;
     private NsdManager.ResolveListener asking;
-    private volatile boolean over;
+    private boolean again;
+    private volatile boolean watched, over;
 
     NetFinder(Context context) {
         this.context = context;
@@ -48,10 +49,17 @@ final class NetFinder implements Finder {
 
     @Override public void lookAgain() {
         main.post(() -> {
-            if (!open.isEmpty()) return; // it is looking
+            again = !open.isEmpty(); // it is looking, perhaps only for one more second. So once more after that
+            if (again) return;
             main.removeCallbacks(look);
             look();
         });
+    }
+
+    /** While somebody looks at the app, who may be waiting for a printer to turn up, it does not rest. */
+    void watched(boolean yes) {
+        watched = yes;
+        if (yes) lookAgain();
     }
 
     void stop() {
@@ -79,6 +87,7 @@ final class NetFinder implements Finder {
             open.add(listener);
             nsd.discoverServices(kind, NsdManager.PROTOCOL_DNS_SD, listener);
         }
+        main.removeCallbacks(rest);
         main.postDelayed(rest, LOOK);
     }
 
@@ -92,7 +101,8 @@ final class NetFinder implements Finder {
         }
         open.clear();
         ears.release();
-        if (!over) main.postDelayed(look, REST);
+        if (!over) main.postDelayed(look, again || watched ? 0 : REST);
+        again = false;
     }
 
     /**

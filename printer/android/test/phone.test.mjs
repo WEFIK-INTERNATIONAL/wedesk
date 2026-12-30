@@ -78,13 +78,16 @@ test("connects to a shop", async () => {
   assert.ok(await computers.acceptComputer(shop.id, site.hellos[0].code));
   await find("Test shop");
   await until("the wake-up line", () => site.asks.at(-1).ask.listening || "not listening");
-  await tap("Add a printer by its address");
-  await find("Address of the printer");
-  const field = seen().find((n) => n.kind.endsWith("EditText"));
-  shell(`input tap ${field.x} ${field.y}; input text 10.0.2.2:4231`);
-  picture("3-address");
-  await tap("Add", true);
-  await until("the printer", async () => (await computers.getComputer(shop.id)).printers.some((p) => p.name === "Pretend jet" && p.color && p.duplex) || (await computers.getComputer(shop.id)).printers);
+  const add = async () => {
+    await tap("Add a printer by its address");
+    await find("Address of the printer");
+    const field = seen().find((n) => n.kind.endsWith("EditText"));
+    shell(`input tap ${field.x} ${field.y}; input text 10.0.2.2:4231`);
+    picture("3-address");
+    await tap("Add", true);
+    await until("the printer", async () => { const { printers } = await computers.getComputer(shop.id); return printers.some((p) => p.name === "Pretend jet" && p.color && p.duplex) || printers; }, 25);
+  };
+  await add().catch(add); // the Wi-Fi of a phone that has just started comes and goes
   await computers.saveComputer(shop.id, { bw: "Pretend jet", color: "Pretend jet" });
   await find("Pretend jet");
   picture("4-on");
@@ -99,19 +102,16 @@ test("finds a printer that calls out its name, also when another one has gone, a
   execFileSync("javac", ["--release", "17", "-encoding", "UTF-8", "-cp", android, "-d", dir, path.join(here, "Neighbour.java")]);
   execFileSync(path.join(tools, "d8"), ["--min-api", "26", "--lib", android, "--output", dir, ...readdirSync(dir).map((f) => path.join(dir, f))]);
   adb("push", path.join(dir, "classes.dex"), "/data/local/tmp/neighbour.dex");
-  // As the app itself, because before Android 13 a shell may not use the network.
-  const neighbour = spawn("adb", ["shell", `${api < 33 ? `run-as ${APP} ` : ""}env CLASSPATH=/data/local/tmp/neighbour.dex app_process / Neighbour 'Pretend neighbour' 6310 10.0.2.2 4232 'Gone'`], { stdio: ["ignore", "inherit", "inherit"] });
+  if (api < 33) adb("root"), adb("wait-for-device"); // there a shell may not call out names
+  const neighbour = spawn("adb", ["shell", "CLASSPATH=/data/local/tmp/neighbour.dex app_process / Neighbour 'Pretend neighbour' 6310 10.0.2.2 4232 Gone"], { stdio: ["ignore", "inherit", "inherit"] });
   try {
-    await wait(8000);
-    shell("input keyevent 3"); // home
-    await wait(1000);
-    front(); // whoever opens the app is looking for something
     await until("the printer", async () => { const { printers } = await computers.getComputer(shop.id); return printers.some((p) => p.name === "Pretend neighbour") || printers; }, 60);
     await computers.saveComputer(shop.id, { bw: "Pretend neighbour" });
     const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
     await job.press();
     await ready(job);
     assert.equal(near.jobs.length, 1);
+    await find("Pretend neighbour");
     picture("7-two");
   } catch (e) {
     console.log(`it was asked ${near.asked} times\n${log("NsdService:V", "System.out:V")}`);

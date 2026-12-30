@@ -35,9 +35,8 @@ public final class PrintService extends Service implements Screen {
     final class Local extends Binder {
         void watch(Screen s) {
             screen = s;
-            if (s == null) return;
-            if (last != null) s.show(last);
-            finder.lookAgain(); // perhaps there is a new printer, and that is why somebody opens the app
+            finder.watched(s != null);
+            if (s != null && last != null) s.show(last);
         }
         void connect() { worker.connect(); }
         void disconnect() { worker.disconnect(); }
