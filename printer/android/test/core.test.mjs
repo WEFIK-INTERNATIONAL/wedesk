@@ -301,6 +301,11 @@ test("an open app asks once a minute, and the printer is left alone when there i
   assert.ok(site.asks.length - questions <= 1 && jet.asked - asked <= 1, `${site.asks.length - questions} and ${jet.asked - asked} questions`);
 });
 
+test("the wake-up line stays open when there is always something to hear", async () => {
+  for (const end = Date.now() + 28_000; Date.now() < end; await wait(3000)) await look();
+  assert.ok(site.beats > 0, "Supabase hangs up on somebody who says nothing for a minute");
+});
+
 test("CUPS' own pretend printer understands us", { skip: !["/usr/sbin/ippeveprinter", "/usr/bin/ippeveprinter"].some(existsSync) }, async () => {
   const dir = mkdtempSync(path.join(tmp, "cups-"));
   const cups = spawn("ippeveprinter", ["-2", "-s", "60,60", "-r", "off", "-n", "localhost", "-p", "4250", "-k", "-d", dir, "-f", "image/pwg-raster,image/jpeg", "CUPS"], { stdio: "ignore", env: { ...process.env, PATH: `${process.env.PATH}:/usr/sbin` } });

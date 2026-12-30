@@ -96,19 +96,24 @@ final class Listener {
             say(out, "{\"topic\":" + Json.write(topic) + ",\"event\":\"phx_join\",\"payload\":{\"config\":{\"broadcast\":{\"ack\":false,\"self\":false},\"presence\":{\"enabled\":false},\"private\":false}},\"ref\":\"1\",\"join_ref\":\"1\"}");
             s.setSoTimeout(BEAT);
             boolean quiet = false;
+            long beat = System.nanoTime();
             StringBuilder text = new StringBuilder();
             for (;;) {
-                int first;
+                int first = -1;
                 try {
                     first = in.readUnsignedByte();
+                    quiet = false;
                 } catch (SocketTimeoutException e) {
                     // Every heartbeat is answered. Two of them without a sound: the line is dead, whatever Android believes.
                     if (quiet) throw e;
                     quiet = true;
-                    say(out, "{\"topic\":\"phoenix\",\"event\":\"heartbeat\",\"payload\":{},\"ref\":\"2\"}");
-                    continue;
                 }
-                quiet = false;
+                // Also when there is a lot to hear: Supabase hangs up on somebody who says nothing for a minute.
+                if (quiet || System.nanoTime() - beat > BEAT * 1_000_000L) {
+                    beat = System.nanoTime();
+                    say(out, "{\"topic\":\"phoenix\",\"event\":\"heartbeat\",\"payload\":{},\"ref\":\"2\"}");
+                }
+                if (quiet) continue;
                 int size = in.readUnsignedByte() & 127;
                 long length = size == 126 ? in.readUnsignedShort() : size == 127 ? in.readLong() : size;
                 if (length < 0 || length > 1 << 20) throw new IOException("too long");
