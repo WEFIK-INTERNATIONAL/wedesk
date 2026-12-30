@@ -158,14 +158,16 @@ const version = z.string().regex(/^\d{1,4}(\.\d{1,4}){2,3}$/);
 const printers = z.array(z.object({ name: z.string().max(260).regex(/^[^\u0000-\u001f]+$/), color: z.boolean(), duplex: z.boolean() })).max(50);
 
 export const hello = z.object({ name: z.string().trim().min(1).max(80).transform(cleanName), system: z.enum(SYSTEMS).default("windows"), version, printers });
+const work = z.union([id, z.literal("test")]);
 export const ask = z.object({
   version,
   printers: printers.optional(),
   fresh: z.boolean().optional(),
   listening: z.boolean(),
   ready: z.boolean(),
+  holding: z.array(work).max(500).optional(),
   reports: z
-    .array(z.object({ file: z.union([id, z.literal("test")]), state: z.enum(["printing", "done", "failed"]), note: z.enum(PRINT_NOTES).nullable(), pages: z.int().positive().max(99_999).optional() }))
+    .array(z.object({ file: work, state: z.enum(["printing", "done", "failed"]), note: z.enum(PRINT_NOTES).nullable(), pages: z.int().positive().max(99_999).optional() }))
     .max(100),
 });
 /** The code on the computer's screen, however somebody types it. */

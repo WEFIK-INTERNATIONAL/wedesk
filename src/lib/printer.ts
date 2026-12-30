@@ -1,7 +1,7 @@
 // What the server, the dashboard and the program on the shop's computer (printer/) agree on.
 // Nothing here touches the database, so the browser can use it too.
 
-/** The program that shops install. The version must be the one in printer/Program.cs, which a test checks. */
+/** The program that shops install. The version must be the one in printer/app/WeDeskPrinter.csproj, which a test checks. */
 export const PROGRAM = { version: "1.0.0", file: "/WeDesk-Printer.exe" };
 /** The same for a shop without a computer: an Android phone that prints straight to a printer in its Wi-Fi. */
 export const APP = { version: "1.0.0", file: "/WeDesk-Printer.apk" };

@@ -108,6 +108,8 @@ export type Ask = {
   listening: boolean;
   /** It can take a file now. */
   ready: boolean;
+  /** Every file it has and has not reported as over. */
+  holding?: string[];
   reports: { file: string; state: "printing" | "done" | "failed"; note: PrintNote | null; pages?: number }[];
 };
 export type Work = {
@@ -161,6 +163,13 @@ export async function work(computer: Computer, shop: Shop | null, ask: Ask): Pro
           .returning({ jobId: files.jobId });
         if (state === "done") over.forEach((f) => touched.add(f.jobId));
       }
+    }
+    // What it does not hold never reached it: the internet failed while the last answer was on its way.
+    if (ask.holding) {
+      const lost = and(mine, notInArray(files.id, ask.holding.filter((file) => file !== "test")));
+      await tx.update(files).set({ printState: "waiting" }).where(and(lost, eq(files.printState, "printing")));
+      await tx.update(files).set({ printState: "failed", printNote: "stopped" }).where(and(lost, eq(files.printState, "stopping")));
+      if (test?.state === "printing" && !ask.holding.includes("test")) test = { ...test, state: "waiting" };
     }
     // It was switched off when somebody pressed Print. By now they have found another way.
     if (Date.now() - now.seenAt.getTime() > LATE_MS) {

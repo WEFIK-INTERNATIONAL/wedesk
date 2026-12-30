@@ -33,7 +33,7 @@
 
 ## The contract between site and program
 
-`POST /api/printer/hello`, no key. Body `{ name, version, printers: Printer[] }`. Answer `{ key, code, page }`; `page` is the address to open in the browser. 429 when asked too often.
+`POST /api/printer/hello`, no key. Body `{ name, version, printers: Printer[] }`. Answer `{ key, code, page }`; `page` is the address to open in the browser (`/connect/CODE`, which leads through the login when needed). 429 when asked too often.
 
 `POST /api/printer`, header `Authorization: Bearer KEY`:
 
@@ -44,6 +44,7 @@ type Ask = {
   fresh?: true;              // first question since the program started
   listening: boolean;        // the Realtime channel is joined
   ready: boolean;            // may be given work now
+  holding?: string[];        // every file (or "test") it has and has not reported as over. What the site believes it prints and is not here is given again
   reports: { file: string; state: "printing" | "done" | "failed"; note: PrintNote | null; pages?: number }[]; // file is an id or "test", pages is the true count
 };
 type Answer = {

@@ -278,6 +278,31 @@ test("a computer that starts again or was away never surprises anybody", async (
   assert.equal((await pc.ask()).work!.file, long.files[0]);
 });
 
+test("work that got lost on its way to the computer is given again, and nothing else is", async () => {
+  const shop = await makeShop();
+  const { ask } = await connect(shop.id);
+  const job = await send(shop.id, [{}, {}]);
+  await P.printJob(shop, job.id);
+  assert.equal((await ask()).work?.file, job.files[0], "the internet fails before this answer arrives");
+  assert.equal((await ask({ holding: [] })).work?.file, job.files[0]);
+  assert.equal((await ask({ holding: [job.files[0]!] })).work?.file, job.files[1], "what it holds is not given twice");
+  assert.equal((await ask({ holding: job.files })).work, null);
+  assert.deepEqual(await states(shop.id, job.id), ["printing", "printing"]);
+
+  // Its report arrived and the answer to it did not: the same report comes again, and the file is over all the same.
+  const reports = [{ file: job.files[0]!, state: "done" as const, note: null }];
+  for (let i = 0; i < 2; i++) assert.equal((await ask({ holding: [job.files[1]!], reports })).work, null);
+  await P.stopJob(shop, job.id);
+  assert.deepEqual((await ask({ holding: [job.files[1]!] })).stop, [job.files[1]]);
+  assert.deepEqual((await ask({ holding: [] })).stop, [], "it never had it, so there is nothing to stop");
+  assert.deepEqual(await states(shop.id, job.id), ["done", "failed stopped"]);
+
+  await P.printTest(shop.id, "bw");
+  assert.equal((await ask({ holding: [] })).work?.type, "test");
+  assert.equal((await ask({ holding: [] })).work?.type, "test");
+  assert.equal((await ask({ holding: ["test"] })).work, null);
+});
+
 test("nothing is printed after the customer deleted it, the shop cancelled it, or it expired", async () => {
   const shop = await makeShop();
   const pc = await connect(shop.id);
