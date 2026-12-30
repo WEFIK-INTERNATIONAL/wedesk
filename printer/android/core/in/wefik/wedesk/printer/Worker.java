@@ -52,7 +52,7 @@ final class Worker {
     private volatile boolean running = true;
 
     // Only the thread that asks touches these.
-    private String key;
+    private String key, code;
     private volatile String page;
     private boolean accepted, fresh = true;
     private String shop, newer;
@@ -71,10 +71,21 @@ final class Worker {
         printers = new Printers(finder, memory);
         key = memory.get("key");
         accepted = key != null;
+        if (!accepted && memory.get("request") != null) {
+            // Android has ended the app while its owner was looking at the code in the browser.
+            Map<String, Object> request = Json.map(memory.get("request"));
+            key = (String) request.get("key");
+            code = (String) request.get("code");
+            page = (String) request.get("page");
+        }
     }
+
+    /** It belongs to a shop, or has asked for one. Otherwise there is nothing to do. */
+    static boolean needed(Memory memory) { return memory.get("key") != null || memory.get("request") != null; }
 
     void start() {
         if (accepted) show(Screen.State.Kind.ON, null, "", "One moment.", true);
+        else if (key != null) show(Screen.State.Kind.ACCEPT, code, null, null, true);
         thread("ask", this::ask);
         thread("print", this::print);
         thread("look", this::look);
@@ -196,6 +207,7 @@ final class Worker {
                 connect = false;
                 reports.clear();
             }
+            memory.set("request", Json.write(hello));
             key = (String) hello.get("key");
             page = (String) hello.get("page");
             show(Screen.State.Kind.ACCEPT, (String) hello.get("code"), null, null, true);
@@ -231,6 +243,7 @@ final class Worker {
 
         if (!accepted) {
             memory.set("key", key);
+            memory.set("request", null);
             accepted = true;
             page = null;
         }
@@ -273,6 +286,7 @@ final class Worker {
     /** The key is worth nothing any more. What is on its way to the printer belongs to nobody now. */
     private void forget(String line) {
         memory.set("key", null);
+        memory.set("request", null);
         listener.listen(null, null);
         key = page = shop = null;
         accepted = false;

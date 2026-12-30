@@ -53,6 +53,9 @@ test("asks to be accepted, shows its printers, and remembers its shop", async ()
   const [hello] = site.hellos;
   assert.equal(hello.system, "android");
   await until("the code", () => said.at(-1)?.code === hello.code || said);
+  await stop(); // Android makes room for the browser
+  start();
+  await until("the same code again", () => said.at(-1)?.code === hello.code || said, 10);
   assert.ok(await computers.acceptComputer(shop.id, hello.code));
   await until("the shop", () => said.at(-1).shop === "Test shop" || said.at(-1), 10);
   const wanted = [{ name: "Pretend jet", color: true, duplex: true }, { name: "Pretend laser", color: false, duplex: true }];

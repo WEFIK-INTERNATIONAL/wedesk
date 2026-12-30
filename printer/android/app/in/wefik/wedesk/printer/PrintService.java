@@ -91,7 +91,7 @@ public final class PrintService extends Service implements Screen {
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent != null && intent.hasExtra("connect")) worker.connect();
-        else if (new Prefs(this).get("key") == null) { // Android has started it again, but it belongs to no shop
+        else if (!Worker.needed(new Prefs(this))) { // Android has started it again, but it belongs to no shop
             stopSelf();
             return START_NOT_STICKY;
         } else if (!busy) { // the alarm of a phone that may sleep

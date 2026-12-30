@@ -68,7 +68,7 @@ public final class MainActivity extends Activity implements Screen, ServiceConne
         super.onStart();
         // Does not start it: before somebody presses Connect there is nothing to do.
         bound = bindService(new Intent(this, PrintService.class), this, 0);
-        if (service == null && new Prefs(this).get("key") != null) startForegroundService(new Intent(this, PrintService.class));
+        if (service == null && Worker.needed(new Prefs(this))) startForegroundService(new Intent(this, PrintService.class));
     }
 
     @Override protected void onStop() {

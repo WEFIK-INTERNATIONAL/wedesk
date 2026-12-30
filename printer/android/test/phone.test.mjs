@@ -45,6 +45,8 @@ async function find(words, exactly = false) {
 const tap = async (words, exactly) => { const n = await find(words, exactly); shell(`input tap ${n.x} ${n.y}`); };
 const front = () => shell(`am start -n ${APP}/.MainActivity`);
 const log = (...more) => adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "DEBUG:F", "ActivityManager:W", ...more, "*:S").toString().slice(-8000);
+/** As Android does it when it needs the memory. The first way is for a shell that is root. */
+const end = () => shell(`p=$(pidof ${APP}); kill -9 $p 2>/dev/null || run-as ${APP} kill -9 $p`);
 const ready = (job, seconds = 60) => until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; }, seconds);
 const near = (got, want, by = 4) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${got} instead of ${want}`);
 
@@ -74,6 +76,8 @@ test("connects to a shop", async () => {
   await until("hello", () => site.hellos.length === 1, 60);
   await until("the browser with the page to accept it", () => site.opened.includes(`/connect/${site.hellos[0].code}`) || site.opened, 30).catch((e) => console.log(e.message));
   picture("2-browser");
+  end(); // a phone with little memory makes room for the browser
+  await wait(1000);
   front();
   await find(`${site.hellos[0].code.slice(0, 4)} ${site.hellos[0].code.slice(4)}`);
   picture("2-accept");
@@ -202,7 +206,7 @@ then("goes on by itself after Android has ended it for want of memory", async ()
   shell("input keyevent 3"); // home, so that nobody looks at it
   await wait(2000);
   const before = shell(`pidof ${APP}`);
-  shell(`kill -9 ${before} 2>/dev/null || run-as ${APP} kill -9 ${before}`); // the first way for a shell that is root
+  end();
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
   await job.press();
   await ready(job, 120);
