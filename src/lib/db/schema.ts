@@ -18,7 +18,7 @@ import {
 import type { Hours } from "../hours.ts";
 import type { FileType } from "../limits.ts";
 import { NO_RATES, type Rates } from "../price.ts";
-import { PRINT_STATES, type Printer, type PrintNote, type PrintState } from "../printer.ts";
+import { PRINT_STATES, SYSTEMS, type Printer, type PrintNote, type PrintState } from "../printer.ts";
 import { STATUSES } from "../status.ts";
 
 // Row level security is switched on for every table and no policy is ever added. Hosts such as
@@ -93,7 +93,8 @@ export const logos = pgTable("logos", {
 }).enableRLS();
 
 /**
- * The computer a shop's printers are connected to. It runs the program from printer/ and asks for work with its own key.
+ * The computer a shop's printers are connected to, or a phone in the same Wi-Fi as the printer. It runs a program from
+ * printer/ and asks for work with its own key.
  * One for each shop. Until the owner accepts it, `shopId` is empty and it can do nothing.
  */
 export const computers = pgTable("computers", {
@@ -102,6 +103,7 @@ export const computers = pgTable("computers", {
   key: text().notNull().unique(), // SHA-256 of its key, so a leaked table prints nothing
   code: text().unique(), // on its screen, for the owner to compare. Gone once it is accepted
   name: text().notNull(),
+  system: text({ enum: SYSTEMS }).notNull().default("windows"),
   version: text().notNull(),
   printers: jsonb().$type<Printer[]>().notNull().default([]),
   bw: text(), // names of the chosen printers

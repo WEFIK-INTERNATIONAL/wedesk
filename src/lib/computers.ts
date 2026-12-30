@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { digest, randomToken } from "./auth.ts";
 import { computers, files, getDb, shops, type Computer, type Shop, type Tx } from "./db/index.ts";
 import { asleep, type Hours } from "./hours.ts";
-import type { Printer, PrinterView, PrintNote } from "./printer.ts";
+import type { Printer, PrinterView, PrintNote, System } from "./printer.ts";
 
 // The computer in the shop that the printers are connected to. It introduces itself, and an owner who is logged in
 // has to accept it. Until then it can do nothing at all.
@@ -14,7 +14,7 @@ const newCode = () => Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.
 
 const unanswered = and(isNull(computers.shopId), gt(computers.createdAt, sql`now() - interval '15 minutes'`));
 
-export async function introduce(input: { name: string; version: string; printers: Printer[] }): Promise<{ key: string; code: string }> {
+export async function introduce(input: { name: string; system?: System; version: string; printers: Printer[] }): Promise<{ key: string; code: string }> {
   const db = await getDb();
   const key = randomToken();
   const code = newCode();
@@ -25,7 +25,7 @@ export async function introduce(input: { name: string; version: string; printers
 /** What the owner is asked to accept. null when it took too long or was already answered. */
 export async function findRequest(code: string) {
   const db = await getDb();
-  const [found] = await db.select({ name: computers.name, printers: computers.printers }).from(computers).where(and(eq(computers.code, code), unanswered));
+  const [found] = await db.select({ name: computers.name, system: computers.system, printers: computers.printers }).from(computers).where(and(eq(computers.code, code), unanswered));
   return found ? { ...found, code } : null;
 }
 
@@ -105,5 +105,5 @@ export function printerView(computer: Computer, hours: Hours, now = new Date()):
   const find = (name: string | null) => computer.printers.find((p) => p.name === name) ?? null;
   // It asks once a minute, and every five minutes while the shop is asleep. See lib/printing.ts.
   const slow = asleep(hours, now) || asleep(hours, new Date(now.getTime() - 10 * MINUTE));
-  return { name: computer.name, online: now.getTime() - computer.seenAt.getTime() < (slow ? 12 : 3) * MINUTE, bw: find(computer.bw), color: find(computer.color) };
+  return { name: computer.name, system: computer.system, online: now.getTime() - computer.seenAt.getTime() < (slow ? 12 : 3) * MINUTE, bw: find(computer.bw), color: find(computer.color) };
 }

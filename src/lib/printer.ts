@@ -3,6 +3,11 @@
 
 /** The program that shops install. The version must be the one in printer/Program.cs, which a test checks. */
 export const PROGRAM = { version: "1.0.0", file: "/WeDesk-Printer.exe" };
+/** The same for a shop without a computer: an Android phone that prints straight to a printer in its Wi-Fi. */
+export const APP = { version: "1.0.0", file: "/WeDesk-Printer.apk" };
+
+export const SYSTEMS = ["windows", "android"] as const;
+export type System = (typeof SYSTEMS)[number];
 
 /** What Windows says about a printer. `duplex`: it turns the paper over by itself. */
 export type Printer = { name: string; color: boolean; duplex: boolean };
@@ -16,8 +21,8 @@ export const isPrinting = (s: PrintState | undefined) => s === "waiting" || s ==
 export const PRINT_NOTES = ["paper", "offline", "jam", "door", "attention", "stopped", "restarted", "late", "no_printer", "one_side", "locked", "pages", "broken", "error"] as const;
 export type PrintNote = (typeof PRINT_NOTES)[number];
 
-/** The shop's computer as the dashboard sees it. The two printers are the ones the owner chose, if they are still there. */
-export type PrinterView = { name: string; online: boolean; bw: Printer | null; color: Printer | null };
+/** The shop's computer, or the phone that does its work, as the dashboard sees it. The two printers are the ones the owner chose, if they are still there. */
+export type PrinterView = { name: string; system: System; online: boolean; bw: Printer | null; color: Printer | null };
 
 export type Obstacle = "locked" | "no_bw" | "no_color" | "one_side";
 /** Why this file needs somebody's hands. null when one click is enough. */

@@ -4,6 +4,7 @@ CREATE TABLE "computers" (
 	"key" text NOT NULL,
 	"code" text,
 	"name" text NOT NULL,
+	"system" text DEFAULT 'windows' NOT NULL,
 	"version" text NOT NULL,
 	"printers" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"bw" text,

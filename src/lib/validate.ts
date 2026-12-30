@@ -3,7 +3,7 @@ import { cleanName } from "./files.ts";
 import { MAX_COPIES, MAX_FILE_BYTES, MAX_FILES, MAX_NOTE } from "./limits.ts";
 import { BOARDS, type Board } from "./look.ts";
 import { parseMoney } from "./price.ts";
-import { PRINT_NOTES } from "./printer.ts";
+import { PRINT_NOTES, SYSTEMS } from "./printer.ts";
 
 // Every value that comes from outside passes through here, for customers and shops alike.
 
@@ -157,7 +157,7 @@ const version = z.string().regex(/^\d{1,4}(\.\d{1,4}){2,3}$/);
 // Windows needs a printer's name back exactly as it gave it, so it is checked and never tidied.
 const printers = z.array(z.object({ name: z.string().max(260).regex(/^[^\u0000-\u001f]+$/), color: z.boolean(), duplex: z.boolean() })).max(50);
 
-export const hello = z.object({ name: z.string().trim().min(1).max(80).transform(cleanName), version, printers });
+export const hello = z.object({ name: z.string().trim().min(1).max(80).transform(cleanName), system: z.enum(SYSTEMS).default("windows"), version, printers });
 export const ask = z.object({
   version,
   printers: printers.optional(),

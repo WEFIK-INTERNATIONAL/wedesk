@@ -21,7 +21,7 @@ const C = await import("../src/lib/computers.ts");
 const P = await import("../src/lib/printing.ts");
 const W = await import("../src/lib/wake.ts");
 const { cleanup } = await import("../src/lib/cleanup.ts");
-const { obstacle } = await import("../src/lib/printer.ts");
+const { APP, obstacle } = await import("../src/lib/printer.ts");
 type Ask = Parameters<typeof P.work>[2];
 
 after(() => {
@@ -77,7 +77,7 @@ test("a computer can do nothing until the owner accepts it, and the code works o
   const answer = await P.work(stranger.computer, stranger.shop, { version: "1.0.0", listening: false, ready: true, reports: [] });
   assert.deepEqual([answer.shop, answer.work, answer.listen], [null, null, null]);
 
-  assert.deepEqual(await C.findRequest(code), { name: "FRONT-DESK", code, printers: [FAX, INKJET, LASER] });
+  assert.deepEqual(await C.findRequest(code), { name: "FRONT-DESK", system: "windows", code, printers: [FAX, INKJET, LASER] });
   assert.equal(await C.acceptComputer(shop.id, "AAAAAAAA"), false);
   assert.equal(await C.acceptComputer(shop.id, code), true);
   assert.equal(await C.findRequest(code), null);
@@ -378,6 +378,20 @@ test("a finished job whose paper never came is not forgotten", async () => {
   await (await getDb()).update(files).set({ printAt: sql`now() - interval '3 hours'` }).where(eq(files.id, wrong.files[0]!));
   assert.deepEqual(await P.unprinted(shop.id), [], "by now everybody knows");
   assert.deepEqual(await P.unprinted((await makeShop()).id), []);
+});
+
+test("a phone can take the place of the computer", async () => {
+  const shop = await makeShop();
+  const { key, code } = await C.introduce({ name: "Shop phone", system: "android", version: "1.0.0", printers: [INKJET] });
+  assert.ok(await C.acceptComputer(shop.id, code));
+  const mine = (await C.getComputer(shop.id))!;
+  assert.equal(C.printerView(mine, shop.hours).system, "android");
+  const job = await send(shop.id, [{}, { color: true }]);
+  await P.printJob(shop, job.id);
+  const who = (await C.readComputer(key))!;
+  const answer = await P.work(who.computer, who.shop, { version: "1.0.0", listening: true, ready: true, reports: [] });
+  assert.equal(answer.work!.printer, INKJET.name, "one printer does both");
+  assert.equal(answer.version, APP.version);
 });
 
 test("a test page goes through the same line", async () => {

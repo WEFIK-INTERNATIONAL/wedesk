@@ -1,5 +1,5 @@
 {
-  "id": "0cb45127-306d-4984-b161-f2433ab3336c",
+  "id": "0514e1d0-eb72-42e3-a346-1e2cfc169bc5",
   "prevId": "d61a2645-bbfc-485a-a475-1e1bc99ccd48",
   "version": "7",
   "dialect": "postgresql",
@@ -38,6 +38,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "system": {
+          "name": "system",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'windows'"
         },
         "version": {
           "name": "version",

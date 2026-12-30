@@ -5,7 +5,7 @@ import { asleep } from "./hours.ts";
 import { moveJob, openFile } from "./jobs.ts";
 import type { FileType } from "./limits.ts";
 import { pagesInRange } from "./price.ts";
-import { AUTO, isPrinting, obstacle, PROGRAM, type Printer, type PrintNote } from "./printer.ts";
+import { APP, AUTO, isPrinting, obstacle, PROGRAM, type Printer, type PrintNote } from "./printer.ts";
 import { listenAt } from "./wake.ts";
 
 // From the press on Print to paper. Files stand in line in the database, and the program on the shop's computer takes
@@ -126,6 +126,7 @@ export type Work = {
 export type Answer = { shop: string | null; next: number; stop: string[]; work: Work | null; listen: { url: string; topic: string } | null; version: string };
 
 const LATE_MS = 10 * 60_000;
+const newest = (computer: Computer) => (computer.system === "android" ? APP : PROGRAM).version;
 
 /** The program says what became of its files and gets the next one. */
 export async function work(computer: Computer, shop: Shop | null, ask: Ask): Promise<Answer> {
@@ -133,7 +134,7 @@ export async function work(computer: Computer, shop: Shop | null, ask: Ask): Pro
   const seen = { seenAt: new Date(), version: ask.version, ...(ask.printers && { printers: ask.printers }) };
   if (!shop) {
     await db.update(computers).set(seen).where(eq(computers.id, computer.id));
-    return { shop: null, next: 3, stop: [], work: null, listen: null, version: PROGRAM.version };
+    return { shop: null, next: 3, stop: [], work: null, listen: null, version: newest(computer) };
   }
 
   const mine = eq(files.shopId, shop.id);
@@ -185,7 +186,7 @@ export async function work(computer: Computer, shop: Shop | null, ask: Ask): Pro
     const list = await db.select({ state: files.printState }).from(files).where(inJob(jobId));
     if (list.length && list.every((f) => f.state === "done")) await moveJob(shop, jobId, "processing", "ready");
   }
-  return { shop: shop.name, next: given ? 0 : await pause(shop, ask.listening), stop, work: given, listen: listenAt(computer.id), version: PROGRAM.version };
+  return { shop: shop.name, next: given ? 0 : await pause(shop, ask.listening), stop, work: given, listen: listenAt(computer.id), version: newest(computer) };
 }
 
 /** The file that has been waiting longest, or null. One that no longer fits any printer is marked and passed over. */
