@@ -74,7 +74,7 @@ export function pages(b) {
 }
 
 export async function pretend(port, { name = "Pretend jet", urf = false, color = true, duplex = true, back = "normal", creates = true, dpi = [300], margins = [0, 423], more = {}, speed = 100, queue = 1 } = {}) {
-  const p = { jobs: [], reasons: [], off: false, asked: 0, speed, address: `ipp://127.0.0.1:${port}/ipp/print` };
+  const p = { jobs: [], reasons: [], off: false, mute: false, asked: 0, speed, address: `ipp://127.0.0.1:${port}/ipp/print` };
   const active = () => p.jobs.filter((j) => j.state < 7);
   const stuck = () => p.reasons.some((r) => !/-(report|warning)$/.test(r));
   const about = () => ({
@@ -111,15 +111,18 @@ export async function pretend(port, { name = "Pretend jet", urf = false, color =
     const say = (b) => { res.writeHead(200, { "content-type": "application/ipp" }); res.end(b); };
     const job = p.jobs.find((j) => j.id === q.values["job-id"]?.[0]);
     if (q.operation === 11) return say(reply(0, 4, about()));
+    /** The printer has everything and says so, but nobody hears it. */
+    const done = (values) => { if (!p.mute) return say(reply(0, 2, values)); p.mute = false; req.socket.destroy(); };
     if (q.operation === 5 || q.operation === 2) {
       if (active().length >= queue) { if (q.operation === 2) for await (const _ of rest); p.refused = (p.refused ?? 0) + 1; return say(reply(0x0507, 1)); }
       const mine = { id: p.jobs.length + 1, state: 3, asked: q, name: q.values["job-name"]?.[0] };
       p.jobs.push(mine);
-      if (q.operation === 2) await print(mine, start.subarray(q.end), rest);
-      return say(reply(0, 2, { "job-id": mine.id, "job-state": mine.state }));
+      if (q.operation === 5) return say(reply(0, 2, { "job-id": mine.id, "job-state": mine.state }));
+      await print(mine, start.subarray(q.end), rest);
+      return done({ "job-id": mine.id, "job-state": mine.state });
     }
     if (!job) return say(reply(0x0406, 1));
-    if (q.operation === 6) { job.format = q.values["document-format"][0]; await print(job, start.subarray(q.end), rest); return say(reply(0, 2, { "job-id": job.id, "job-state": job.state })); }
+    if (q.operation === 6) { job.format = q.values["document-format"][0]; await print(job, start.subarray(q.end), rest); return done({ "job-id": job.id, "job-state": job.state }); }
     if (q.operation === 8) { if (job.state < 7) job.state = 7; return say(reply(0, 1)); }
     if (q.operation === 9) return say(reply(0, 2, { "job-id": job.id, "job-state": stuck() && job.state === 5 ? 6 : job.state, "job-impressions-completed": job.printed ?? 0 }));
     say(reply(0x0501, 1));

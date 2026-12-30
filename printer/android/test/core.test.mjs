@@ -235,6 +235,19 @@ test("a printer that is switched off is told, and it goes on when it is back", a
   jet.speed = 100;
 });
 
+test("the printer's last answer is lost: the paper is out, so nobody is told otherwise", async () => {
+  for (const [printer, name] of [[jet, "Pretend jet"], [laser, "Pretend laser"]]) { // the second one gives a job its number only in that answer
+    await computers.saveComputer(shop.id, { bw: name });
+    const before = printer.jobs.length;
+    printer.mute = true;
+    const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+    await job.press();
+    await ready(job);
+    assert.deepEqual([printer.mute, printer.jobs.length], [false, before + 1], name);
+  }
+  await computers.saveComputer(shop.id, { bw: "Pretend jet" });
+});
+
 test("no internet for a while and an answer that is lost: nothing is missing, nothing comes twice", async () => {
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
   site.lose = true;

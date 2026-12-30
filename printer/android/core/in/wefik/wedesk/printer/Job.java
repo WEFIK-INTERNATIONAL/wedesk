@@ -25,6 +25,7 @@ final class Job {
     private volatile boolean written, sent;
     private volatile HttpURLConnection line;
     private String progress = "";
+    private int idle; // looks in a row at which the printer had nothing to do
     private long well = System.nanoTime(), moved = well, ended;
 
     Job(String file) { this.file = file; }
@@ -60,6 +61,7 @@ final class Job {
             @Override public void write(java.io.OutputStream out) throws IOException {
                 try {
                     begun[0] = true;
+                    written = false;
                     drawing.write(out);
                     written = true;
                 } catch (Trouble t) {
@@ -94,18 +96,23 @@ final class Job {
                     break;
                 }
                 // Many printers take one job at a time.
-                if (a.status != Ipp.BUSY && a.status != Ipp.NOT_ACCEPTING) throw new IOException("the printer refused: " + Integer.toHexString(a.status));
+                if (a.status != Ipp.BUSY && a.status != Ipp.NOT_ACCEPTING) throw new Trouble("error");
                 begun[0] = false;
                 pause(1500);
             }
             if (to.creates()) {
                 check();
                 Ipp.Answer a = to.send(id, body);
-                if (!a.ok()) throw new IOException("the printer refused the pages: " + Integer.toHexString(a.status));
+                if (!a.ok()) {
+                    cancel();
+                    throw new Trouble("error");
+                }
             }
             sent = true;
         } catch (IOException e) {
-            if (sent) return; // see look()
+            // Every page is there, only the answer got lost. look() sees what becomes of them.
+            if (written && inside[0] == null && end == null) sent = true;
+            if (sent) return;
             // Some pages may be out, so it is never sent a second time by itself.
             cancel();
             if (inside[0] != null) throw inside[0];
@@ -131,16 +138,20 @@ final class Job {
         try {
             Ipp.Answer p = how(at);
             wrong = NetPrinter.trouble(p);
+            idle = p.number("printer-state", 0) == 3 ? idle + 1 : 0;
+            int state = 0;
+            boolean forgotten = false;
             if (id > 0) {
                 Ipp.Answer j = Ipp.ask(at, new Ipp.Question(Ipp.GET_JOB, at).integer("job-id", id).user().keyword("requested-attributes", "job-state", "job-state-reasons", "job-impressions-completed", "job-media-sheets-completed").end(), null, 8);
-                int state = j.number("job-state", 0);
+                state = j.number("job-state", 0);
+                forgotten = j.status == Ipp.NOT_FOUND;
                 step = state + " " + j.number("job-impressions-completed", 0) + " " + j.number("job-media-sheets-completed", 0);
                 if (state == 7) stop("stopped"); // at the printer itself
                 if (state == 8) stop(wrong != null ? wrong : "error");
                 if (state == 6 && wrong == null) wrong = "attention";
-                // A printer that has forgotten the job has finished it. One that cannot say is finished when it is idle again.
-                over = state >= 7 || j.status == Ipp.NOT_FOUND || state == 0 && p.number("printer-state", 0) == 3;
             }
+            // A printer that has forgotten the job has finished it. One that cannot say is finished when it stays idle.
+            over = state >= 7 || forgotten || state == 0 && written && idle > (sent ? 2 : 10);
         } catch (IOException e) {
             wrong = "offline";
         }
