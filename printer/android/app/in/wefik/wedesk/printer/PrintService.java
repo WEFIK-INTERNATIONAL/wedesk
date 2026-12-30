@@ -1,6 +1,7 @@
 package in.wefik.wedesk.printer;
 
 import android.annotation.SuppressLint;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -19,6 +20,7 @@ import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import java.net.Proxy;
 import java.util.List;
 
@@ -49,6 +51,7 @@ public final class PrintService extends Service implements Screen {
     private NetFinder finder;
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock wifi;
+    private boolean busy; // it has to stay awake
     private final ConnectivityManager.NetworkCallback internet = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network n) { worker.awake(); }
     };
@@ -84,6 +87,14 @@ public final class PrintService extends Service implements Screen {
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent != null && intent.hasExtra("connect")) worker.connect();
+        else if (new Prefs(this).get("key") == null) { // Android has started it again, but it belongs to no shop
+            stopSelf();
+            return START_NOT_STICKY;
+        } else if (!busy) { // the alarm of a phone that may sleep
+            awake.acquire(30_000);
+            worker.awake();
+            sleep();
+        }
         return START_STICKY;
     }
 
@@ -95,6 +106,7 @@ public final class PrintService extends Service implements Screen {
         worker.stop();
         finder.stop();
         hold(false);
+        getSystemService(AlarmManager.class).cancel(alarm());
     }
 
     @Override public void show(Screen.State state) {
@@ -111,15 +123,23 @@ public final class PrintService extends Service implements Screen {
     /** A sleeping phone hears nothing. It may sleep while the shop is closed. */
     @SuppressLint("WakelockTimeout") // the site says when the shop is closed
     private synchronized void hold(boolean on) {
-        if (on == awake.isHeld()) return;
+        if (on == busy) return;
+        busy = on;
         if (on) {
+            getSystemService(AlarmManager.class).cancel(alarm());
             awake.acquire();
             wifi.acquire();
         } else {
-            awake.release();
+            if (awake.isHeld()) awake.release();
             wifi.release();
+            sleep();
         }
     }
+
+    /** Asks the site again in ten minutes: the shop may have opened. A sleeping phone wakes up for this. */
+    private void sleep() { getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 10 * 60_000, alarm()); }
+
+    private PendingIntent alarm() { return PendingIntent.getForegroundService(this, 1, new Intent(this, PrintService.class), PendingIntent.FLAG_IMMUTABLE); }
 
     @SuppressWarnings("deprecation") // the newer kind only works while somebody looks at the app
     private WifiManager.WifiLock wifi() {
