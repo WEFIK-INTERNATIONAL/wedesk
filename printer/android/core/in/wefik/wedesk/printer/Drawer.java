@@ -12,6 +12,7 @@ interface Drawer {
     /**
      * type: "pdf", "jpg" or "png". range: "1-3, 5", or null for every page.
      * Throws Trouble with the notes "locked", "broken" or "pages" (none of the wanted pages exists).
+     * The last drawing has to be closed before the next one begins.
      */
     Drawn draw(String type, byte[] file, String range, boolean color, Sheet sheet) throws Trouble, IOException;
 

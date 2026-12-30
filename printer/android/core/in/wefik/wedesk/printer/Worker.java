@@ -354,6 +354,8 @@ final class Worker {
                 Copies set = new Copies(out);
                 pages.to(set);
                 if (slip != null) {
+                    if (ready[0] != null) ready[0].close(); // one drawing at a time, so the file is opened again after this one
+                    ready[0] = null;
                     try (Drawer.Drawn d = drawer.draw("pdf", Slip.job((String) slip.get("code"), (String) slip.get("text")), null, inColor, sheet)) { pages.page(d.rows); }
                     if (both) pages.page(null);
                 }

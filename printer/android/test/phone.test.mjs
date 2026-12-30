@@ -155,6 +155,16 @@ test("prints photos the way they were taken, and says what it cannot print", asy
   assert.deepEqual([(await state(shop, locked)).files, (await state(shop, bad)).files], [["failed locked"], ["failed broken"]]);
 });
 
+test("a sheet with the number comes before each job when the shop wants it", async () => {
+  await computers.saveComputer(shop.id, { slip: true });
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }, { draw: letter(2) }]), pages: 2 }]);
+  await job.press();
+  await ready(job);
+  await computers.saveComputer(shop.id, { slip: false });
+  const tall = jet.jobs.at(-1).pages.map((p) => p.box[3] - p.box[1]);
+  assert.ok(tall.length === 3 && tall[0] < 1200 && tall[1] > 2000 && tall[2] > 2000, `${tall}`);
+});
+
 test("tells what is wrong with the printer", async () => {
   jet.reasons = ["media-empty-error"];
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);

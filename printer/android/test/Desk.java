@@ -67,8 +67,11 @@ final class Desk {
         System.out.println(Json.write(m));
     }
 
-    /** What DrawService does on a phone, in this process. */
+    private static final java.util.concurrent.atomic.AtomicBoolean drawing = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** What DrawService does on a phone, in this process. It draws one file at a time, and ends with it. */
     private static Drawer.Drawn draw(String type, byte[] file, String range, boolean color, Sheet sheet) throws Trouble, IOException {
+        if (drawing.getAndSet(true)) throw new IllegalStateException("it is still drawing the last file");
         PipedInputStream rows = new PipedInputStream(1 << 20);
         PipedOutputStream end = new PipedOutputStream(rows);
         Picture.Order order = new Picture.Order();
@@ -90,8 +93,13 @@ final class Desk {
             }
         }).start();
         DataInputStream in = new DataInputStream(rows);
-        int[] n = Picture.counts(in);
-        return new Drawer.Drawn(n[0], n[1], n[2] == 1, in, () -> { });
+        try {
+            int[] n = Picture.counts(in);
+            return new Drawer.Drawn(n[0], n[1], n[2] == 1, in, () -> drawing.set(false));
+        } catch (Trouble | IOException e) {
+            drawing.set(false);
+            throw e;
+        }
     }
 
     /** -Dpdf=CLASS takes another reader of PDF files than the one in jni/. */
