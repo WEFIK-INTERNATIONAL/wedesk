@@ -14,16 +14,17 @@ const here = import.meta.dirname;
 const APP = "in.wefik.wedesk.printer";
 const pictures = path.join(here, "../build/pictures");
 mkdirSync(pictures, { recursive: true });
-const adb = (...args) => execFileSync("adb", args, { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
+const adb = (...args) => execFileSync("adb", args, { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"], timeout: 240_000 }); // a pretend phone can also freeze
 const shell = (line) => adb("shell", line).toString().trim();
 const api = Number(shell("getprop ro.build.version.sdk"));
 const picture = (name) => writeFileSync(path.join(pictures, `android-${api}-${name}.png`), adb("exec-out", "screencap", "-p"));
 const sample = (name) => readFileSync(path.join(here, "../../test/samples", name));
 
-/** What is on the screen: [{ kind, text, x, y }]. */
-function seen() {
-  shell("uiautomator dump /sdcard/seen.xml");
-  return [...shell("cat /sdcard/seen.xml").matchAll(/<node [^>]*?text="([^"]*)"[^>]*?class="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
+/** What is on the screen: [{ kind, text, x, y }]. Right after its start a phone is sometimes too busy to say it. */
+function seen(tries = 10) {
+  const xml = shell("rm -f /sdcard/seen.xml; uiautomator dump /sdcard/seen.xml > /dev/null 2>&1; cat /sdcard/seen.xml || sleep 1");
+  if (!xml && tries > 1) return seen(tries - 1);
+  return [...xml.matchAll(/<node [^>]*?text="([^"]*)"[^>]*?class="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
     .map(([, text, kind, about, l, t, r, b]) => ({ kind, text: (text || about).replaceAll("&amp;", "&").replaceAll("&#10;", "\n"), x: (+l + +r) >> 1, y: (+t + +b) >> 1 }));
 }
 const [width, height] = /(\d+)x(\d+)/.exec(shell("wm size")).slice(1).map(Number);
