@@ -41,7 +41,7 @@ const clear = (name) => rmSync(out(name), { force: true });
 
 let site, shop;
 before(async () => {
-  shell(`Start-Service Spooler; Add-PrinterDriver -Name 'Microsoft Print To PDF';
+  shell(`Set-Service Spooler -StartupType Automatic; Start-Service Spooler; Add-PrinterDriver -Name 'Microsoft Print To PDF';
     foreach ($n in '${LASER}', '${COLOUR}') { $f = '${paper}\\' + $n + '.pdf'; Add-PrinterPort -Name $f; Add-Printer -Name $n -DriverName 'Microsoft Print To PDF' -PortName $f }`);
   site = await open(4111);
   shop = await makeShop();

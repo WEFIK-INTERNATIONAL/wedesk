@@ -32,7 +32,7 @@ export default function PrivacyPage() {
             <li>From the moment a file expires nobody can open it. It is removed from storage soon after, normally within the hour.</li>
             <li>The number, file names, print settings, your note and the price stay for 30 days so the shop can keep its accounts. Then they are deleted.</li>
             <li>If a PDF needs a password, tell the shop at the counter. WeDesk never asks for it.</li>
-            <li>If the shop uses the printing program, your file is also sent to the program on the shop&apos;s own computer at the moment it is printed. The program keeps it in memory only and does not save it to disk. Windows keeps its own copy in the print queue until the printer has finished.</li>
+            <li>If the shop prints with our program or app, your file goes to the shop&apos;s own computer or phone at the moment it is printed. It is kept in memory only and never saved there. Windows and the printer hold the pages until they are printed.</li>
           </ul>
         </section>
 
@@ -57,7 +57,7 @@ export default function PrivacyPage() {
             <li>
               If you switch on messages about new jobs, we store the address your browser gives us for that device, until you switch them off or log out. Google, Apple, Mozilla or Microsoft deliver the messages. We send them empty, so none of these companies learns anything about a job.
             </li>
-            <li>If you connect the printing program, we store the computer&apos;s name, the names of its printers and when it last asked for work, until you disconnect it. When a job is ready to print, an empty message is sent over Supabase to wake the program; it says nothing about the job or its files.</li>
+            <li>If you connect our printing program or app, we store the name of that computer or phone, the names of its printers and when it last asked for work, until you disconnect it. To wake it for a new job we send an empty message through Supabase. It says nothing about the job.</li>
           </ul>
         </section>
 

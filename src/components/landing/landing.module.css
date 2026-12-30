@@ -52,6 +52,10 @@
 
   .seen[data-motion] .paper { animation: feed-poster 1300ms cubic-bezier(0.3, 0.1, 0.2, 1) backwards; }
 
+  /* A press on Print, and a moment later paper comes out of both printers. */
+  .seen[data-motion] .tapped { animation: press 600ms 250ms ease-in-out; }
+  .seen[data-motion] .out { animation: feed 900ms calc(var(--i) * 450ms + 750ms) cubic-bezier(0.3, 0.1, 0.2, 1) backwards; }
+
   /* Time passes through the four sheets. */
   .seen[data-motion] .sweep::before {
     content: "";

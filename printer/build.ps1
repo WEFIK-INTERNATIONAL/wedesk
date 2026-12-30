@@ -18,7 +18,7 @@ if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $sha256) { throw 'This is
 if ($LASTEXITCODE) { throw 'PDFium could not be unpacked.' }
 
 function Build([string] $project) {
-  dotnet build (Join-Path $here $project) -c Release --nologo -v quiet -o "$out\$project" "-p:SourceRevisionId=$(node "$here\fingerprint.mjs")"
+  dotnet build (Join-Path $here $project) -c Release --nologo -v quiet -o "$out\$project" "-p:SourceRevisionId=$(node "$here\fingerprint.mjs" windows)"
   if ($LASTEXITCODE) { throw "$project did not compile." }
 }
 Build 'render'

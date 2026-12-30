@@ -90,7 +90,20 @@ npm run reset-link -- owner@example.com
 
 Afterwards put a `#` in front of `DATABASE_URL` in that file, or `npm run dev` on your computer works with the real database.
 
-## 6. Before the first real shop
+## 6. Printing with one press
+
+Shops can install a free program on a Windows computer, or a free app on an Android phone, that prints a whole job when somebody presses Print. Both are downloaded from the shop's own page **Printer** in WeDesk. How they are built and kept up to date is in [printer/README.md](printer/README.md).
+
+**Let the printer start at once.** This is optional, but do it before the first shop uses it:
+
+1. In Supabase open **Project Settings, API Keys** and copy the **publishable** key. It starts with `sb_publishable_`. Never take the secret one.
+2. In Vercel add it as `SUPABASE_PUBLISHABLE_KEY` for **Production** and redeploy. `/api/health` says so if it is the wrong key.
+
+With this key a press on Print wakes the shop's computer or phone within a second. Without it printing works too, but the program has to ask every few seconds, and that uses up the free plan. Supabase's free plan lets 200 computers and phones listen at the same time.
+
+**The key of the Android app.** Android installs an update only when it is signed with the same key as before, so the app has a key of its own that only you have. [printer/README.md](printer/README.md#the-key-of-the-android-app) says how to make it and how to keep it.
+
+## 7. Before the first real shop
 
 - [ ] `https://wedesk.wefik.in/api/health` answers `{"ok":true}`.
 - [ ] The database password and the storage key were never in a chat or an email. If they were, [change them](#looking-after-it).
@@ -106,13 +119,33 @@ Afterwards put a `#` in front of `DATABASE_URL` in that file, or `npm run dev` o
 - [ ] Print the poster and scan it from two steps away.
 - [ ] Somebody who speaks Hindi and somebody who speaks Bengali has read the customer pages.
 
-Sending, opening and deleting files was tested on a real Supabase project on 28 December 2026, together with the database. Real phones and real printers were not.
+Printing with one press, on a Windows computer with a real printer:
+
+- [ ] Open **Printer** in WeDesk on that computer, download the program and install it. Windows warns, because the program has no paid signature: press **More info**, then **Run anyway**.
+- [ ] The code in the program's window and the code in WeDesk are the same. Press **Accept**.
+- [ ] Choose the printer for black and white and the one for colour, and print a test page on each. The thin frame on it is complete on all four sides.
+- [ ] A job with two copies, one with both sides and one in colour come out as they should.
+- [ ] Press Print on a phone that is not in the shop's Wi-Fi.
+- [ ] Take the paper out and press Print. The job says so, and goes on by itself when the paper is back.
+- [ ] Press Print, then Stop.
+- [ ] Restart the computer. The program is there again without anybody opening it.
+
+Printing with one press, on an Android phone with a Wi-Fi printer:
+
+- [ ] Open **Printer** in WeDesk on that phone, download the app and install it. Android asks whether the browser may install apps. Allow it for this once.
+- [ ] Accept the phone in WeDesk. The printer appears by itself. If not, add it by its address, which most printers show on their screen.
+- [ ] Do the same tests as above. Do one of them half an hour after the phone's screen went dark. If nothing happens then, the app says which switch this phone needs.
+- [ ] Restart the phone and press Print on another device.
+
+Sending, opening and deleting files was tested on a real Supabase project on 28 December 2026, together with the database. The printing programs were tested on real Windows and on emulated Android phones, with pretend printers. Real phones and real printers were not.
 
 ## Looking after it
 
 **Usage.** Look once a week. In Vercel open **Usage**: requests should stay under 1 million, Fast Origin Transfer under 10 GB and Active CPU under 4 hours a month. In Supabase open [your organization's usage](https://supabase.com/dashboard/org/_/usage): egress should stay under 5 GB. At about 70 percent it is time for the paid plans.
 
-**What uses it up.** An open job list asks for news every 12 seconds while there is work, every 30 seconds when it is quiet and every 5 minutes while the shop is closed. That is 40,000 to 80,000 requests a month for each shop. One job, from scanning to payment, adds about 50. Its file counts once when it is sent and once when it is opened. Viewing and then printing is one download.
+**What uses it up.** An open job list asks for news every 12 seconds while there is work, every 30 seconds when it is quiet and every 5 minutes while the shop is closed. That is 40,000 to 80,000 requests a month for each shop. One job, from scanning to payment, adds about 50. Its file counts once when it is sent and once when it is opened. Viewing and then printing is one download. A printing program adds about 25,000 requests a month for each shop when `SUPABASE_PUBLISHABLE_KEY` is set, and up to 200,000 when it is not.
+
+**The two printing programs.** They open files from strangers, so bring the part that draws PDF files up to date every few months. [printer/README.md](printer/README.md) says how. Windows warns when somebody opens the program for the first time, and a few Windows 11 computers refuse it. Both end when it is in the Microsoft Store. From 2027 on Google wants to know everybody who hands out an Android app outside its store, also in India, so you will have to register there with your name.
 
 **Messages about new jobs.** They need no setup and cost nothing: Google, Apple, Mozilla and Microsoft deliver them. They are signed with a key made from `APP_SECRET`. If you ever change `APP_SECRET`, a phone gets messages again once its owner has opened the job list on it. Some Android phones hold messages back to save battery. Allowing the browser to run in the background, in the phone's battery settings, helps.
 

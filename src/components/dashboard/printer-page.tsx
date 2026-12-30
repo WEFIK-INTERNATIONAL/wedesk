@@ -27,7 +27,7 @@ export function PrinterPage({ shop, address, request, device }: Props) {
       {request === "gone" && (
         <section className="rounded-lg bg-pink-pale p-5">
           <h2 className="text-lg">This code no longer works</h2>
-          <p className="mt-1">A code works once and for 15 minutes. Press Try again in the WeDesk Printer window. It opens WeDesk with a new one.</p>
+          <p className="mt-1">A code works once and for 15 minutes. Press Connect in WeDesk Printer. It opens WeDesk with a new one.</p>
         </section>
       )}
       {asks ? <Ask key={request.code} shop={shop} request={request} replaces={device?.name} /> : device ? <Connected device={device} /> : <Install address={address} />}
@@ -84,7 +84,7 @@ function Install({ address }: { address: string }) {
             <Steps file={PROGRAM.file} label="Download for Windows">
               <li>Download it. If the browser says the file is not downloaded often, choose <b>Keep</b>.</li>
               <li>Open it. Windows does not know it yet and shows a blue window. Press <b>More info</b>, then <b>Run anyway</b>.</li>
-              <li>Press <b>Install</b>. WeDesk opens again and asks you to accept this computer.</li>
+              <li>Say <b>Yes</b> to install it. WeDesk opens again and asks you to accept this computer.</li>
             </Steps>
           ) : (
             <Elsewhere address={address}>Open this page on the computer your printer works with, and log in there.</Elsewhere>
@@ -171,7 +171,7 @@ function Ask({ shop, request, replaces }: { shop: string; request: Request; repl
     start(async () => {
       setFailed("");
       try {
-        if (yes && !(await accept(request.code))) return setFailed("This code no longer works. Press Try again in the WeDesk Printer window.");
+        if (yes && !(await accept(request.code))) return setFailed("This code no longer works. Press Connect in WeDesk Printer to get a new one.");
         if (!yes) await refuse(request.code);
         router.replace("/dashboard/printer");
       } catch {

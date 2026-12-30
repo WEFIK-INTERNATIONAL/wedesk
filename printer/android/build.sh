@@ -9,10 +9,11 @@ tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
 platform=$sdk/platforms/android-36
 out=build/app
 rm -rf "$out"
-mkdir -p "$out/gen" "$out/classes"
+mkdir -p "$out/gen" "$out/classes" build/assets
+echo "source $(node ../fingerprint.mjs android)" > build/assets/source.txt
 
 "$tools/aapt2" compile --dir res -o "$out/res.zip"
-"$tools/aapt2" link --manifest AndroidManifest.xml -I "$platform/android.jar" --java "$out/gen" -o "$out/app.apk" $([[ ${1:-} == --debuggable ]] && echo --debug-mode) $([[ -d build/assets ]] && echo -A build/assets) "$out/res.zip"
+"$tools/aapt2" link --manifest AndroidManifest.xml -I "$platform/android.jar" --java "$out/gen" -o "$out/app.apk" $([[ ${1:-} == --debuggable ]] && echo --debug-mode) -A build/assets -0 .txt "$out/res.zip"
 find core app "$out/gen" -name '*.java' > "$out/sources"
 javac --release 17 -encoding UTF-8 -Xlint:all,-options,-path,-serial,-deprecation,-classfile -Werror -cp "$platform/android.jar" -d "$out/classes" @"$out/sources"
 find "$out/classes" -name '*.class' > "$out/class-files"
