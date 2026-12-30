@@ -16,3 +16,8 @@ next-env.d.ts
 .vercel
 .DS_Store
 npm-debug.log*
+
+# What printer/build.ps1 makes. The finished program is in public/.
+printer/build/
+printer/**/bin/
+printer/**/obj/

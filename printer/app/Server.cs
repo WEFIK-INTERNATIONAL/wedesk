@@ -1,172 +1,144 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Threading;
 using System.Web.Script.Serialization;
 
-// Talks to the WeDesk server. JavaScriptSerializer, camelCase JSON, no SecurityProtocol override.
-// 30-second timeout for questions, 120-second for file downloads. Files at most 11 MB, in memory only.
-static class Server
+// What the site and this program say to each other, with the names it has on the way. src/lib/printing.ts is the other side.
+
+struct Printer
 {
-    const int MaxFileBytes = 11 * 1024 * 1024;
+    public string name;
+    public bool color, duplex;
+}
 
-    static string _site;
-    static string _key;
-    static readonly HttpClientHandler _handler = new HttpClientHandler { UseProxy = true, UseDefaultCredentials = true };
-    static readonly HttpClient _ask   = new HttpClient(_handler, false) { Timeout = TimeSpan.FromSeconds(30) };
-    static readonly HttpClient _fetch = new HttpClient(_handler, false) { Timeout = TimeSpan.FromSeconds(120) };
+sealed class Hello
+{
+    public string key { get; set; }
+    public string code { get; set; }
+    public string page { get; set; }
+}
 
-    public static void Init(string site, string key)
+sealed class Answer
+{
+    public string shop { get; set; } // null until the owner has accepted
+    public int next { get; set; } // seconds until the next question
+    public string[] stop { get; set; }
+    public Work work { get; set; }
+    public Channel listen { get; set; }
+    public string version { get; set; } // of the program on the site
+}
+
+sealed class Work
+{
+    public string file { get; set; }
+    public string type { get; set; } // "pdf", "jpg", "png" or "test"
+    public string printer { get; set; }
+    public bool color { get; set; }
+    public bool duplex { get; set; }
+    public int copies { get; set; }
+    public string range { get; set; }
+    public int? pages { get; set; }
+    public string title { get; set; }
+    public Slip slip { get; set; }
+
+    /// <summary>Ends the work at once: the download, the drawing and the print job.</summary>
+    public readonly CancellationTokenSource Cancel = new CancellationTokenSource();
+}
+
+sealed class Slip
+{
+    public string code { get; set; }
+    public string text { get; set; }
+}
+
+sealed class Channel
+{
+    public string url { get; set; }
+    public string topic { get; set; }
+}
+
+/// <summary>The site no longer knows our key.</summary>
+sealed class Refused : Exception { }
+
+/// <summary>The file was deleted or stopped this very moment.</summary>
+sealed class Gone : Exception { }
+
+sealed class Server
+{
+    // Nothing is written to the disk, so a file has to fit into memory. The site takes 10 MB at most.
+    const int Most = 40 * 1024 * 1024;
+    readonly HttpClient _questions, _files;
+
+    public Server(string site)
     {
-        _site = site;
-        _ask.BaseAddress = new Uri(site);
-        _fetch.BaseAddress = new Uri(site);
-        UpdateKey(key);
+        // .NET asks a site whether it may send before it sends, and holds small messages back. Both cost time at every question.
+        ServicePointManager.Expect100Continue = false;
+        ServicePointManager.UseNagleAlgorithm = false;
+        _questions = Client(site, 30);
+        _files = Client(site, 300);
     }
 
-    public static void UpdateKey(string key)
+    static HttpClient Client(string site, int seconds)
     {
-        _key = key;
-        _ask.DefaultRequestHeaders.Authorization  = key != null ? new AuthenticationHeaderValue("Bearer", key) : null;
-        _fetch.DefaultRequestHeaders.Authorization = key != null ? new AuthenticationHeaderValue("Bearer", key) : null;
-    }
-
-    // POST /api/printer/hello — called before Init(), so builds its own one-off client.
-    public static (string key, string code, string page) Hello(string site, string name, string version, object[] printers)
-    {
-        var body = new Dictionary<string, object> { ["name"] = name, ["version"] = version, ["printers"] = printers };
-        using (var h = new HttpClientHandler { UseProxy = true, UseDefaultCredentials = true })
-        using (var c = new HttpClient(h) { BaseAddress = new Uri(site), Timeout = TimeSpan.FromSeconds(30) })
+        // Not following: the login page of somebody's Wi-Fi is not our site.
+        return new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
-            var r = Post(c, null, "/api/printer/hello", body);
-            return (r.S("key"), r.S("code"), r.S("page"));
-        }
+            BaseAddress = new Uri(site), Timeout = TimeSpan.FromSeconds(seconds), MaxResponseContentBufferSize = Most,
+        };
     }
 
-    // POST /api/printer — returns Answer or throws UnauthorizedException / HttpRequestException.
-    public static Answer Ask(Dictionary<string, object> body)
+    public Hello Hello(string name, ICollection<Printer> printers)
     {
-        var r = Post(_ask, null, "/api/printer", body);
-        return new Answer(r);
+        return Json<Hello>(Send(_questions, HttpMethod.Post, "/api/printer/hello", null, new { name, version = Program.Version, printers }));
     }
 
-    // GET /api/printer/files/ID — returns bytes or throws. GoneException = 410.
-    public static byte[] GetFile(string id)
+    public Answer Ask(string key, Dictionary<string, object> question)
     {
-        var resp = _fetch.GetAsync("/api/printer/files/" + Uri.EscapeDataString(id)).GetAwaiter().GetResult();
-        if (resp.StatusCode == HttpStatusCode.Gone) throw new GoneException();
-        if (resp.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedException();
-        resp.EnsureSuccessStatusCode();
-        var ms = new MemoryStream(MaxFileBytes);
-        var buf = new byte[65536];
-        int n;
-        using (var stream = resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-        {
-            while ((n = stream.Read(buf, 0, buf.Length)) > 0)
-            {
-                if (ms.Length + n > MaxFileBytes) throw new IOException("file too large");
-                ms.Write(buf, 0, n);
-            }
-        }
-        return ms.ToArray();
+        return Json<Answer>(Send(_questions, HttpMethod.Post, "/api/printer", key, question));
     }
 
-    // DELETE /api/printer — say goodbye, best effort, at most 5 seconds.
-    public static void Goodbye()
+    public byte[] File(string key, string id, CancellationToken cancel)
     {
-        if (_key == null) return;
+        return Send(_files, HttpMethod.Get, "/api/printer/files/" + Uri.EscapeDataString(id), key, null, cancel);
+    }
+
+    public byte[] NewProgram()
+    {
+        return Send(_files, HttpMethod.Get, "/WeDesk-Printer.exe", null, null);
+    }
+
+    /// <summary>Ends the key. Nobody waits long for it, the owner can also disconnect in WeDesk.</summary>
+    public void Goodbye(string key)
+    {
         try
         {
-            var t = _ask.DeleteAsync("/api/printer");
-            t.Wait(5000);
+            using (var patience = new CancellationTokenSource(5000)) Send(_questions, HttpMethod.Delete, "/api/printer", key, null, patience.Token);
         }
-        catch { }
+        catch (Exception e) { Log.Write("goodbye: " + e.GetBaseException().Message); }
     }
 
-    // Download a URL to bytes (for self-update).
-    public static byte[] Download(string url)
+    static byte[] Send(HttpClient client, HttpMethod method, string path, string key, object body, CancellationToken cancel = default(CancellationToken))
     {
-        var resp = _fetch.GetAsync(url).GetAwaiter().GetResult();
-        resp.EnsureSuccessStatusCode();
-        var ms = new MemoryStream();
-        var buf = new byte[65536];
-        int n;
-        using (var stream = resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-            while ((n = stream.Read(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, n);
-        return ms.ToArray();
+        using (var request = new HttpRequestMessage(method, path))
+        {
+            if (key != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            if (body != null) request.Content = new StringContent(new JavaScriptSerializer().Serialize(body), Encoding.UTF8, "application/json");
+            using (var answer = client.SendAsync(request, cancel).GetAwaiter().GetResult())
+            {
+                if (answer.StatusCode == HttpStatusCode.Unauthorized) throw new Refused();
+                if (answer.StatusCode == HttpStatusCode.Gone) throw new Gone();
+                if (!answer.IsSuccessStatusCode) throw new HttpRequestException("the site answered " + (int)answer.StatusCode);
+                return answer.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+            }
+        }
     }
 
-    static Dictionary<string, object> Post(HttpClient c, string key, string path, object body)
+    static T Json<T>(byte[] bytes)
     {
-        var json = new JavaScriptSerializer().Serialize(body);
-        var req  = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-        if (key != null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        var resp = c.SendAsync(req).GetAwaiter().GetResult();
-        if (resp.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedException();
-        resp.EnsureSuccessStatusCode();
-        var text = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-        return new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text);
-    }
-}
-
-// The server's answer to POST /api/printer.
-class Answer
-{
-    public string Shop, Version;
-    public int Next;
-    public string[] Stop;
-    public WorkItem Work;
-    public ListenInfo? Listen;
-
-    public Answer(Dictionary<string, object> d)
-    {
-        Shop    = d.S("shop");
-        Next    = d.I("next");
-        Stop    = d.Strings("stop");
-        Version = d.S("version");
-        if (d.TryGetValue("work",   out var w) && w is Dictionary<string, object> wd) Work   = new WorkItem(wd);
-        if (d.TryGetValue("listen", out var l) && l is Dictionary<string, object> ld) Listen = new ListenInfo(ld.S("url"), ld.S("topic"));
-    }
-}
-
-class WorkItem
-{
-    public string File, Type, Printer, Range, Title;
-    public bool Color, Duplex;
-    public int Copies;
-    public int? Pages;
-    public SlipInfo? Slip;
-
-    public WorkItem(Dictionary<string, object> d)
-    {
-        File = d.S("file"); Type = d.S("type"); Printer = d.S("printer");
-        Range = d.S("range"); Title = d.S("title");
-        Color = d.B("color"); Duplex = d.B("duplex"); Copies = d.I("copies");
-        if (d.TryGetValue("pages", out var p) && p != null) Pages = d.I("pages");
-        if (d.TryGetValue("slip",  out var s) && s is Dictionary<string, object> sd) Slip = new SlipInfo(sd.S("code"), sd.S("text"));
-    }
-}
-
-struct ListenInfo { public string Url, Topic; public ListenInfo(string u, string t) { Url = u; Topic = t; } }
-struct SlipInfo   { public string Code, Text; public SlipInfo(string c, string t)   { Code = c; Text = t; } }
-
-class UnauthorizedException : Exception { }
-class GoneException         : Exception { }
-
-// Dictionary helpers for JavaScriptSerializer deserialization.
-static class DictExt
-{
-    public static string   S(this Dictionary<string, object> d, string k) { d.TryGetValue(k, out var v); return v as string; }
-    public static int      I(this Dictionary<string, object> d, string k) { d.TryGetValue(k, out var v); return v is int i ? i : (v != null && int.TryParse(v.ToString(), out int n) ? n : 0); }
-    public static bool     B(this Dictionary<string, object> d, string k) { d.TryGetValue(k, out var v); return v is bool b && b; }
-    public static string[] Strings(this Dictionary<string, object> d, string k)
-    {
-        if (!d.TryGetValue(k, out var v) || !(v is System.Collections.ArrayList a)) return new string[0];
-        var r = new string[a.Count];
-        for (int i = 0; i < a.Count; i++) r[i] = a[i] as string;
-        return r;
+        return new JavaScriptSerializer().Deserialize<T>(Encoding.UTF8.GetString(bytes));
     }
 }

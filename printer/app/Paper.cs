@@ -2,354 +2,274 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Printing;
+using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 
-// Sends pages to the printer via GDI. Never uses the .NET printing path for the actual output,
-// only PrinterSettings to build the DEVMODE so the driver's private data is correct.
-// P/Invoke sources: docs.microsoft.com/en-us/windows/win32/api/wingdi/ and /printdocs/
+/// <summary>What keeps paper from coming. The notes are the ones in src/lib/printer.ts.</summary>
+sealed class Trouble : Exception
+{
+    public readonly string Note;
+    public readonly int? Pages; // the true number, when it was not the one the shop was shown
+    public Trouble(string note, int? pages = null) : base(note) { Note = note; Pages = pages; }
+}
+
+/// <summary>From a file to Windows' print queue.</summary>
 static class Paper
 {
-    // GetDeviceCaps indices (wingdi.h)
-    const int HORZRES         = 8;
-    const int VERTRES         = 10;
-    const int LOGPIXELSX      = 88;
-    const int LOGPIXELSY      = 90;
-    const int PHYSICALWIDTH   = 110;
-    const int PHYSICALHEIGHT  = 111;
-    const int PHYSICALOFFSETX = 112;
-    const int PHYSICALOFFSETY = 113;
-
-    const int SRCCOPY      = 0x00CC0020;
-    const int COLORONCOLOR = 3;        // stretch mode
-    const int DIB_RGB_COLORS = 0;
-
-    // Build the Sheet that describes the printing area in printer dots.
-    public static Sheet MakeSheet(string printerName, bool color, bool duplex, bool onItsSide)
+    /// <summary>Prints a file with everything the customer chose. Adds its print jobs to the list and returns its number of pages.</summary>
+    public static int Print(Work work, byte[] file, List<int> jobs)
     {
-        IntPtr hDevMode = GetDevMode(printerName, color, duplex, onItsSide, 1, false);
-        IntPtr pDevMode = GlobalLock(hDevMode);
-        try
+        var order = new Order { Type = work.type, Color = work.color, Range = work.range ?? "", File = file, Paper = Measure(work.printer, work.color, work.duplex) };
+        using (var first = new Helper(order, work.Cancel.Token))
         {
-            IntPtr hdc = CreateDC(null, printerName, null, pDevMode);
-            if (hdc == IntPtr.Zero) throw new PrintException("error");
-            try
+            var count = first.Count;
+            if (count.InFile > work.pages) throw new Trouble("pages", count.InFile); // the customer's phone said something else, so the price is wrong
+            bool both = work.duplex && count.ToPrint > 1;
+            bool halfSheet = both && count.ToPrint % 2 == 1;
+            // Nobody promises that a driver starts the next copy on a new sheet, so then the copies are ours.
+            bool byDriver = work.copies > 1 && !halfSheet && Spooler.CanCopy(work.printer, work.copies, count.ToPrint);
+
+            if (work.slip != null) jobs.Add(PrintSlip(work));
+            var sides = !both ? Duplex.Simplex : count.OnItsSide ? Duplex.Horizontal : Duplex.Vertical;
+            using (var paper = new Document(work.printer, work.title, work.color, sides, byDriver ? work.copies : 1))
             {
-                return ReadSheet(hdc);
-            }
-            finally { DeleteDC(hdc); }
-        }
-        finally { GlobalUnlock(hDevMode); GlobalFree(hDevMode); }
-    }
-
-    // Print one copy of one file, all pages. Returns the Windows job ID.
-    public static int PrintFile(string printerName, string title, bool color, bool duplex, bool onItsSide,
-                                int copies, bool driverCanCopies, Helper helper, Sheet sheet, PageCount pageCount)
-    {
-        bool setDriverCopies = driverCanCopies && copies > 1;
-        int driverCopies = setDriverCopies ? copies : 1;
-        int softCopies   = setDriverCopies ? 1 : copies;
-
-        IntPtr hDevMode = GetDevMode(printerName, color, duplex, onItsSide, driverCopies, driverCanCopies && copies > 1);
-        IntPtr pDevMode = GlobalLock(hDevMode);
-        IntPtr hdc = IntPtr.Zero;
-        int jobId = 0;
-        try
-        {
-            hdc = CreateDC(null, printerName, null, pDevMode);
-            if (hdc == IntPtr.Zero) throw new PrintException("error");
-            SetStretchBltMode(hdc, COLORONCOLOR);
-            var di = new DOCINFO { cbSize = Marshal.SizeOf(typeof(DOCINFO)), lpszDocName = title };
-            jobId = StartDocW(hdc, ref di);
-            if (jobId <= 0) throw new PrintException("error");
-
-            for (int copy = 0; copy < softCopies; copy++)
-            {
-                bool lastCopy = (copy == softCopies - 1);
-                for (int pg = 0; pg < pageCount.ToPrint; pg++)
+                int copies = byDriver ? 1 : Math.Max(1, work.copies);
+                for (int copy = 1; copy <= copies; copy++)
                 {
-                    bool lastPage = (pg == pageCount.ToPrint - 1);
-                    if (StartPage(hdc) <= 0) { AbortDoc(hdc); throw new PrintException("error"); }
-                    DrawPage(hdc, helper, sheet);
-                    if (EndPage(hdc) <= 0) { AbortDoc(hdc); throw new PrintException("error"); }
-
-                    // When printing both sides without driver collation and an odd number of pages:
-                    // insert an empty page after the last real page of each non-final copy.
-                    if (duplex && !setDriverCopies && !lastCopy && lastPage && (pageCount.ToPrint % 2 == 1))
+                    using (var helper = copy == 1 ? first : new Helper(order, work.Cancel.Token))
                     {
-                        if (StartPage(hdc) <= 0) { AbortDoc(hdc); throw new PrintException("error"); }
-                        EndPage(hdc);
+                        for (int page = 0; page < count.ToPrint; page++)
+                        {
+                            paper.StartPage();
+                            for (Piece piece; (piece = helper.Next()) != null;) paper.Draw(piece);
+                            paper.EndPage();
+                        }
                     }
-
-                    // For soft copies after the first, we re-run the helper.
-                    // The helper object is owned by the caller; they must restart for each copy.
+                    if (halfSheet && copy < copies) { paper.StartPage(); paper.EndPage(); }
                 }
+                jobs.Add(paper.End());
             }
-            if (EndDoc(hdc) <= 0) throw new PrintException("error");
+            return count.InFile;
         }
-        finally { GlobalUnlock(hDevMode); GlobalFree(hDevMode); if (hdc != IntPtr.Zero) DeleteDC(hdc); }
-        return jobId;
     }
 
-    // Draw one page from the helper onto hdc.
-    static void DrawPage(IntPtr hdc, Helper helper, Sheet sheet)
+    /// <summary>A sheet with the number of the job, on top of what belongs to it.</summary>
+    static int PrintSlip(Work work)
     {
-        while (true)
+        using (var paper = new Document(work.printer, work.title + ", slip", false, Duplex.Simplex, 1))
         {
-            Piece p = helper.ReadPiece(sheet);
-            if (p == null) break;
-            var info = MakeBitmapInfo(p.Width, p.Height, p.Bits);
-            var pin  = GCHandle.Alloc(p.Data, GCHandleType.Pinned);
-            var pinI = GCHandle.Alloc(info, GCHandleType.Pinned);
-            try
+            paper.StartPage();
+            paper.Draw((g, width, height) =>
             {
-                int r = StretchDIBits(hdc,
-                    p.X, p.Y, p.Width * p.ZoomX, p.Height * p.ZoomY,
-                    0, 0, p.Width, p.Height,
-                    pin.AddrOfPinnedObject(), pinI.AddrOfPinnedObject(),
-                    DIB_RGB_COLORS, SRCCOPY);
-                if (r == GDI_ERROR) Log.Write("StretchDIBits failed");
-            }
-            finally { pin.Free(); pinI.Free(); }
+                float large;
+                using (var probe = new Font("Segoe UI", 50, FontStyle.Bold, GraphicsUnit.Millimeter)) large = Math.Min(90, 50 * width * 0.95f / g.MeasureString(work.slip.code, probe).Width);
+                using (var code = new Font("Segoe UI", large, FontStyle.Bold, GraphicsUnit.Millimeter))
+                using (var text = new Font("Segoe UI", 8, GraphicsUnit.Millimeter))
+                {
+                    g.DrawString(work.slip.code, code, Brushes.Black, 0, 0);
+                    g.DrawString(work.slip.text, text, Brushes.Black, new RectangleF(3, code.GetHeight(g) + 3, width - 6, height / 2));
+                }
+            });
+            paper.EndPage();
+            return paper.End();
         }
     }
 
-    const int GDI_ERROR = unchecked((int)0xFFFFFFFF);
-
-    // Print the job slip (code large in upper half, text below) as a separate one-sided job.
-    public static int PrintSlip(string printerName, string title, SlipInfo slip)
+    /// <summary>Shows the owner that everything arrives: the edges, grey, colours and small letters.</summary>
+    public static int PrintTest(Work work)
     {
-        IntPtr hDevMode = GetDevMode(printerName, false /*black*/, false /*simplex*/, false, 1, false);
-        IntPtr pDevMode = GlobalLock(hDevMode);
-        IntPtr hdc = IntPtr.Zero;
-        int jobId = 0;
-        try
+        using (var paper = new Document(work.printer, work.title, work.color, Duplex.Simplex, 1))
         {
-            hdc = CreateDC(null, printerName, null, pDevMode);
-            if (hdc == IntPtr.Zero) throw new PrintException("error");
-            var sheet = ReadSheet(hdc);
-            var di2 = new DOCINFO { cbSize = Marshal.SizeOf(typeof(DOCINFO)), lpszDocName = title + " (slip)" };
-            jobId = StartDocW(hdc, ref di2);
-            if (jobId <= 0) { DeleteDC(hdc); hdc = IntPtr.Zero; throw new PrintException("error"); }
-            StartPage(hdc);
-            using (var g = Graphics.FromHdc(hdc))
-                DrawSlip(g, sheet, slip.Code, slip.Text);
-            EndPage(hdc);
-            EndDoc(hdc);
-        }
-        finally { GlobalUnlock(hDevMode); GlobalFree(hDevMode); if (hdc != IntPtr.Zero) DeleteDC(hdc); }
-        return jobId;
-    }
-
-    // Print a test page.
-    public static int PrintTest(string printerName, bool color)
-    {
-        IntPtr hDevMode = GetDevMode(printerName, color, false, false, 1, false);
-        IntPtr pDevMode = GlobalLock(hDevMode);
-        IntPtr hdc = IntPtr.Zero;
-        int jobId = 0;
-        try
-        {
-            hdc = CreateDC(null, printerName, null, pDevMode);
-            if (hdc == IntPtr.Zero) throw new PrintException("error");
-            var sheet = ReadSheet(hdc);
-            var di3 = new DOCINFO { cbSize = Marshal.SizeOf(typeof(DOCINFO)), lpszDocName = "WeDesk test page" };
-            jobId = StartDocW(hdc, ref di3);
-            if (jobId <= 0) { DeleteDC(hdc); hdc = IntPtr.Zero; throw new PrintException("error"); }
-            StartPage(hdc);
-            using (var g = Graphics.FromHdc(hdc)) DrawTestPage(g, sheet, printerName, color);
-            EndPage(hdc);
-            EndDoc(hdc);
-        }
-        finally { GlobalUnlock(hDevMode); GlobalFree(hDevMode); if (hdc != IntPtr.Zero) DeleteDC(hdc); }
-        return jobId;
-    }
-
-    // Returns true if the driver can collate the given copies without help.
-    public static bool DriverCanCopies(string printerName, int copies, int pageCount)
-    {
-        var s = new PrinterSettings { PrinterName = printerName };
-        if (s.MaximumCopies < copies) return false;
-        if (pageCount == 1) return true;
-        IntPtr hDevMode = GetDevMode(printerName, false, false, false, 1, false);
-        IntPtr pDevMode = GlobalLock(hDevMode);
-        try
-        {
-            int r = DeviceCapabilities(printerName, null, DC_COLLATE, null, pDevMode);
-            return r == 1;
-        }
-        finally { GlobalUnlock(hDevMode); GlobalFree(hDevMode); }
-    }
-    const ushort DC_COLLATE = 2;
-
-    // --- Drawing helpers ---
-
-    static void DrawSlip(Graphics g, Sheet sheet, string code, string text)
-    {
-        float dpi = g.DpiX;
-        float width  = sheet.PrintWidth  / dpi * 96; // logical points
-        float height = sheet.PrintHeight / dpi * 96;
-        // Code as large as the width allows in the upper half.
-        float codeSize = Math.Min(width / code.Length * 1.2f, height * 0.3f);
-        var codeFont = new Font("Courier New", codeSize, FontStyle.Bold, GraphicsUnit.Pixel);
-        var textFont = new Font("Segoe UI",    height * 0.04f, GraphicsUnit.Pixel);
-        g.DrawString(code, codeFont, Brushes.Black, 0, 10);
-        g.DrawString(text, textFont, Brushes.Black, 0, codeSize + 20);
-        codeFont.Dispose(); textFont.Dispose();
-    }
-
-    static void DrawTestPage(Graphics g, Sheet sheet, string printerName, bool color)
-    {
-        float w = sheet.PrintWidth, h = sheet.PrintHeight;
-        float margin = Math.Min(w, h) * 0.03f;
-        var pen   = new Pen(Color.Black, 1);
-        var small = new Font("Segoe UI",  9, GraphicsUnit.Point);
-        var med   = new Font("Segoe UI", 12, GraphicsUnit.Point);
-
-        g.DrawString("WeDesk",       med,   Brushes.Black, margin, margin);
-        g.DrawString(printerName,    small, Brushes.Black, margin, margin + 24);
-        g.DrawString(DateTime.Now.ToString("d MMM yyyy HH:mm"), small, Brushes.Black, margin, margin + 42);
-
-        // Frame at the edge of the printable area.
-        g.DrawRectangle(pen, 1, 1, w - 2, h - 2);
-
-        // Grey steps.
-        float gx = margin, gy = h * 0.4f, bw = w * 0.08f, bh = h * 0.06f;
-        for (int i = 0; i < 8; i++)
-        {
-            int v = i * 32; g.FillRectangle(new SolidBrush(Color.FromArgb(v, v, v)), gx + i * bw, gy, bw, bh);
-        }
-
-        // Colour fields.
-        if (color)
-        {
-            float cy = gy + bh + 10;
-            g.FillRectangle(Brushes.Red,   gx,              cy, bw * 2, bh);
-            g.FillRectangle(Brushes.Green, gx + bw * 2,     cy, bw * 2, bh);
-            g.FillRectangle(Brushes.Blue,  gx + bw * 4,     cy, bw * 2, bh);
-            g.FillRectangle(Brushes.Black, gx + bw * 6,     cy, bw * 2, bh);
-        }
-
-        // Sample text at a few sizes.
-        float ty = h * 0.6f;
-        foreach (int pt in new[] { 6, 8, 10, 12 })
-        {
-            using (var f = new Font("Segoe UI", pt, GraphicsUnit.Point))
+            paper.StartPage();
+            paper.Draw((g, width, height) =>
             {
-                g.DrawString($"{pt}pt — The quick brown fox", f, Brushes.Black, margin, ty);
-                ty += f.GetHeight(g) + 4;
-            }
+                using (var line = new Pen(Color.Black, 0.3f)) g.DrawRectangle(line, 0.3f, 0.3f, width - 0.8f, height - 0.8f);
+                using (var head = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Millimeter))
+                using (var text = new Font("Segoe UI", 5, GraphicsUnit.Millimeter))
+                {
+                    g.DrawString("It prints.", head, Brushes.Black, 10, 12);
+                    g.DrawString("WeDesk test page, " + DateTime.Now.ToString("d MMM yyyy, HH:mm") + "\n" + work.printer + "\nThe thin frame should be complete on all four sides.", text, Brushes.Black, new RectangleF(10, 32, width - 20, 40));
+                }
+                float step = (width - 20) / 8;
+                for (int i = 0; i < 8; i++)
+                    using (var grey = new SolidBrush(Color.FromArgb(i * 32, i * 32, i * 32))) g.FillRectangle(grey, 10 + i * step, 80, step, 20);
+                if (work.color)
+                {
+                    var colors = new[] { Color.Cyan, Color.Magenta, Color.Yellow, Color.Black, Color.Red, Color.Lime, Color.Blue, Color.Orange };
+                    for (int i = 0; i < 8; i++)
+                        using (var one = new SolidBrush(colors[i])) g.FillRectangle(one, 10 + i * step, 105, step, 20);
+                }
+                float y = 135;
+                foreach (int size in new[] { 6, 8, 10, 12 })
+                    using (var text = new Font("Segoe UI", size, GraphicsUnit.Point))
+                    {
+                        g.DrawString("These letters are " + size + " points high. 0123456789", text, Brushes.Black, 10, y);
+                        y += text.GetHeight(g) + 2;
+                    }
+            });
+            paper.EndPage();
+            return paper.End();
         }
-
-        pen.Dispose(); small.Dispose(); med.Dispose();
     }
 
-    // --- DEVMODE via PrinterSettings ---
-
-    static IntPtr GetDevMode(string printerName, bool color, bool duplex, bool onItsSide, int copies, bool collate)
+    static Sheet Measure(string printer, bool color, bool duplex)
     {
-        var s = new PrinterSettings { PrinterName = printerName };
-        s.Copies = (short)Math.Max(1, copies);
-        if (copies > 1) s.Collate = collate;
-
-        // Choose A4 from the printer's list; fall back to a custom size (hundredths of an inch).
-        var page = s.DefaultPageSettings;
-        page.Landscape = false;
-        page.Color     = color;
-        bool foundA4 = false;
-        foreach (PaperSize ps in s.PaperSizes)
-        {
-            if (ps.Kind == PaperKind.A4) { page.PaperSize = ps; foundA4 = true; break; }
-        }
-        if (!foundA4) page.PaperSize = new PaperSize("A4", 827, 1169);
-
-        if (duplex && s.CanDuplex)
-            s.Duplex = onItsSide ? Duplex.Horizontal : Duplex.Vertical; // short-edge : long-edge
-        else
-            s.Duplex = Duplex.Simplex;
-
-        return s.GetHdevmode(page);
+        IntPtr dc = Open(printer, color, duplex ? Duplex.Vertical : Duplex.Simplex, 1);
+        try { return Measure(dc); }
+        finally { DeleteDC(dc); }
     }
 
-    // --- Bitmap info builder ---
-
-    static byte[] MakeBitmapInfo(int w, int h, int bits)
+    static Sheet Measure(IntPtr dc)
     {
-        int colours = bits == 24 ? 0 : (bits == 1 ? 2 : 256);
-        var buf = new byte[40 + colours * 4];
-        int i = 0;
-        Write4(buf, ref i, 40); Write4(buf, ref i, w); Write4(buf, ref i, h);
-        Write2(buf, ref i, 1); Write2(buf, ref i, (short)bits);
-        Write4(buf, ref i, 0); Write4(buf, ref i, 0); Write4(buf, ref i, 0); Write4(buf, ref i, 0);
-        Write4(buf, ref i, colours); Write4(buf, ref i, 0);
-        if (bits == 1)
+        var sheet = new Sheet
         {
-            // index 0 = black, index 1 = white (RGBQUAD: B G R reserved)
-            Write4(buf, ref i, 0x00000000);
-            buf[i++] = 255; buf[i++] = 255; buf[i++] = 255; buf[i++] = 0;
-        }
-        else if (bits == 8)
-            for (int c = 0; c < 256; c++) { buf[i++] = (byte)c; buf[i++] = (byte)c; buf[i++] = (byte)c; buf[i++] = 0; }
-        return buf;
-    }
-    static void Write4(byte[] b, ref int i, int v) { b[i++] = (byte)v; b[i++] = (byte)(v>>8); b[i++] = (byte)(v>>16); b[i++] = (byte)(v>>24); }
-    static void Write2(byte[] b, ref int i, short v) { b[i++] = (byte)v; b[i++] = (byte)(v>>8); }
-
-    static Sheet ReadSheet(IntPtr hdc)
-    {
-        return new Sheet
-        {
-            DpiX         = GetDeviceCaps(hdc, LOGPIXELSX),
-            DpiY         = GetDeviceCaps(hdc, LOGPIXELSY),
-            Width        = GetDeviceCaps(hdc, PHYSICALWIDTH),
-            Height       = GetDeviceCaps(hdc, PHYSICALHEIGHT),
-            Left         = GetDeviceCaps(hdc, PHYSICALOFFSETX),
-            Top          = GetDeviceCaps(hdc, PHYSICALOFFSETY),
-            PrintWidth   = GetDeviceCaps(hdc, HORZRES),
-            PrintHeight  = GetDeviceCaps(hdc, VERTRES),
+            DpiX = GetDeviceCaps(dc, LOGPIXELSX), DpiY = GetDeviceCaps(dc, LOGPIXELSY),
+            Width = GetDeviceCaps(dc, PHYSICALWIDTH), Height = GetDeviceCaps(dc, PHYSICALHEIGHT),
+            Left = GetDeviceCaps(dc, PHYSICALOFFSETX), Top = GetDeviceCaps(dc, PHYSICALOFFSETY),
+            PrintWidth = GetDeviceCaps(dc, HORZRES), PrintHeight = GetDeviceCaps(dc, VERTRES),
         };
+        // Some drivers know only the part they can print on.
+        if (sheet.Width < sheet.PrintWidth) sheet.Width = sheet.PrintWidth;
+        if (sheet.Height < sheet.PrintHeight) sheet.Height = sheet.PrintHeight;
+        return sheet;
     }
 
-    // --- P/Invoke (wingdi.h, kernel32.dll, winspool.drv) ---
+    /// <summary>
+    /// The printer with our settings. .NET asks the driver to put them together, so what the shop has set up in Windows
+    /// (paper tray, saving toner) stays as it is.
+    /// </summary>
+    static IntPtr Open(string printer, bool color, Duplex sides, int copies)
+    {
+        var settings = new PrinterSettings { PrinterName = printer };
+        if (!settings.IsValid) throw new Trouble("no_printer");
+        settings.Duplex = sides;
+        settings.Copies = (short)copies;
+        settings.Collate = copies > 1;
+        var page = settings.DefaultPageSettings;
+        page.Color = color;
+        page.Landscape = false;
+        var sizes = settings.PaperSizes.Cast<PaperSize>().ToList();
+        var a4 = sizes.Find(s => s.Kind == PaperKind.A4) ?? sizes.Find(s => Math.Abs(s.Width - 827) < 5 && Math.Abs(s.Height - 1169) < 5); // hundredths of an inch
+        if (a4 != null) page.PaperSize = a4;
+
+        IntPtr mode = settings.GetHdevmode(page);
+        try
+        {
+            IntPtr dc = CreateDC("WINSPOOL", printer, null, GlobalLock(mode));
+            GlobalUnlock(mode);
+            if (dc == IntPtr.Zero) throw new Trouble("error");
+            return dc;
+        }
+        finally { GlobalFree(mode); }
+    }
+
+    /// <summary>One print job while it is being drawn. Unless it is finished with End, nothing of it stays in the queue.</summary>
+    sealed class Document : IDisposable
+    {
+        readonly IntPtr _dc;
+        readonly int _job;
+        bool _over;
+
+        public Document(string printer, string title, bool color, Duplex sides, int copies)
+        {
+            _dc = Open(printer, color, sides, copies);
+            SetStretchBltMode(_dc, COLORONCOLOR);
+            var info = new DOCINFO { cbSize = Marshal.SizeOf(typeof(DOCINFO)), lpszDocName = title };
+            _job = StartDoc(_dc, ref info);
+            if (_job > 0) return;
+            var why = Failed("StartDoc");
+            DeleteDC(_dc);
+            throw why;
+        }
+
+        public void StartPage() { if (Paper.StartPage(_dc) <= 0) throw Failed("StartPage"); }
+
+        public void EndPage() { if (Paper.EndPage(_dc) <= 0) throw Failed("EndPage"); }
+
+        public int End()
+        {
+            if (EndDoc(_dc) <= 0) throw Failed("EndDoc");
+            _over = true;
+            return _job;
+        }
+
+        public void Dispose()
+        {
+            if (!_over) AbortDoc(_dc);
+            DeleteDC(_dc);
+        }
+
+        public void Draw(Piece p)
+        {
+            int colors = p.Bits == 24 ? 0 : 1 << p.Bits; // from black to white
+            var info = new byte[40 + colors * 4]; // BITMAPINFO
+            info[0] = 40;
+            BitConverter.GetBytes(p.Width).CopyTo(info, 4);
+            BitConverter.GetBytes(p.Height).CopyTo(info, 8);
+            info[12] = 1;
+            info[14] = (byte)p.Bits;
+            for (int i = 0; i < colors; i++) for (int part = 0; part < 3; part++) info[40 + i * 4 + part] = (byte)(i * 255 / (colors - 1));
+            int lines = StretchDIBits(_dc, p.X, p.Y, p.Width * p.ZoomX, p.Height * p.ZoomY, 0, 0, p.Width, p.Height, p.Data, info, DIB_RGB_COLORS, SRCCOPY);
+            if (lines <= 0) throw Failed("StretchDIBits"); // better no page than one with a part missing
+        }
+
+        /// <summary>Draws letters and lines, measured in millimetres from the corner of the printable area.</summary>
+        public void Draw(Action<Graphics, float, float> draw)
+        {
+            var sheet = Measure(_dc);
+            using (var g = Graphics.FromHdc(_dc))
+            {
+                g.PageUnit = GraphicsUnit.Millimeter;
+                draw(g, sheet.PrintWidth * 25.4f / sheet.DpiX, sheet.PrintHeight * 25.4f / sheet.DpiY);
+            }
+        }
+
+        static Trouble Failed(string what)
+        {
+            int why = Marshal.GetLastWin32Error();
+            Log.Write(what + " failed: " + why);
+            return new Trouble(why == ERROR_PRINT_CANCELLED || why == ERROR_CANCELLED ? "stopped" : "error");
+        }
+    }
+
+    // ------------------------------------------------------------ wingdi.h, winbase.h, winerror.h
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct DOCINFO
     {
-        public int    cbSize;
-        [MarshalAs(UnmanagedType.LPWStr)] public string lpszDocName;
-        [MarshalAs(UnmanagedType.LPWStr)] public string lpszOutput;
-        [MarshalAs(UnmanagedType.LPWStr)] public string lpszDatatype;
-        public int    fwType;
+        public int cbSize;
+        public string lpszDocName, lpszOutput, lpszDatatype;
+        public int fwType;
     }
 
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdcw
-    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateDC(string lpszDriver, string lpszDevice, string lpszPort, IntPtr pdm);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-deletedc
-    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getdevicecaps
-    [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-startdocw
-    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int StartDocW(IntPtr hdc, [In] ref DOCINFO lpdi);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-startpage
-    [DllImport("gdi32.dll")] static extern int StartPage(IntPtr hdc);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-endpage
-    [DllImport("gdi32.dll")] static extern int EndPage(IntPtr hdc);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-enddoc
-    [DllImport("gdi32.dll")] static extern int EndDoc(IntPtr hdc);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-abortdoc
-    [DllImport("gdi32.dll")] static extern int AbortDoc(IntPtr hdc);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-stretchdibits
-    [DllImport("gdi32.dll")] static extern int StretchDIBits(IntPtr hdc, int xd, int yd, int wd, int hd, int xs, int ys, int ws, int hs, IntPtr bits, IntPtr bmi, uint usage, uint rop);
-    // docs.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setstretchbltmode
-    [DllImport("gdi32.dll")] static extern int SetStretchBltMode(IntPtr hdc, int mode);
-    // docs.microsoft.com/en-us/windows/win32/printdocs/devicecapabilities
-    [DllImport("winspool.drv", CharSet = CharSet.Unicode)] static extern int DeviceCapabilities(string pDevice, string pPort, ushort fwCapability, StringBuilder pOutput, IntPtr pDevMode);
-    // docs.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globallock
-    [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr hMem);
-    // docs.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globalunlock
-    [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr hMem);
-    // docs.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globalfree
-    [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr hMem);
-}
+    const int HORZRES = 8, VERTRES = 10, LOGPIXELSX = 88, LOGPIXELSY = 90, PHYSICALWIDTH = 110, PHYSICALHEIGHT = 111, PHYSICALOFFSETX = 112, PHYSICALOFFSETY = 113;
+    const int COLORONCOLOR = 3, DIB_RGB_COLORS = 0, SRCCOPY = 0xCC0020;
+    const int ERROR_PRINT_CANCELLED = 63, ERROR_CANCELLED = 1223;
 
-class PrintException : Exception { public PrintException(string msg) : base(msg) { } }
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr CreateDC(string driver, string device, string port, IntPtr mode);
+    [DllImport("gdi32.dll")]
+    static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")]
+    static extern int GetDeviceCaps(IntPtr dc, int what);
+    [DllImport("gdi32.dll")]
+    static extern int SetStretchBltMode(IntPtr dc, int mode);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern int StartDoc(IntPtr dc, ref DOCINFO info);
+    [DllImport("gdi32.dll", SetLastError = true)]
+    static extern int StartPage(IntPtr dc);
+    [DllImport("gdi32.dll", SetLastError = true)]
+    static extern int EndPage(IntPtr dc);
+    [DllImport("gdi32.dll", SetLastError = true)]
+    static extern int EndDoc(IntPtr dc);
+    [DllImport("gdi32.dll")]
+    static extern int AbortDoc(IntPtr dc);
+    [DllImport("gdi32.dll", SetLastError = true)]
+    static extern int StretchDIBits(IntPtr dc, int x, int y, int width, int height, int fromX, int fromY, int fromWidth, int fromHeight, byte[] bits, byte[] info, int colors, int how);
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GlobalLock(IntPtr memory);
+    [DllImport("kernel32.dll")]
+    static extern bool GlobalUnlock(IntPtr memory);
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GlobalFree(IntPtr memory);
+}

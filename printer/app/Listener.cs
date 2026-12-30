@@ -1,173 +1,106 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-// Listens on the Supabase Realtime channel. Every broadcast wakes the worker.
-// Never logs the address (it contains the key).
-// Protocol: Phoenix 1.0.0 — JSON objects with topic, event, payload, ref, join_ref.
-class Listener
+/// <summary>
+/// Hears the empty message that says "there is something to do", over Supabase Realtime. Without it the program has to ask
+/// every few seconds. The address contains a key, so it is never written to the log.
+/// </summary>
+sealed class Listener
 {
-    Action _wake;
-    Action<bool> _onStatus; // true = listening
-    ListenInfo _info;
-    Thread _thread;
-    bool _stop;
-    int _ref;
+    readonly Action _wake;
+    Channel _channel;
+    CancellationTokenSource _end = new CancellationTokenSource();
+    volatile bool _joined;
 
-    public bool Listening { get; private set; }
+    public Listener(Action wake) { _wake = wake; }
 
-    public Listener(Action wake, Action<bool> onStatus)
+    /// <summary>It would hear a message now.</summary>
+    public bool Joined { get { return _joined; } }
+
+    /// <summary>null: stop listening. The same channel again: nothing changes.</summary>
+    public void Listen(Channel to)
     {
-        _wake = wake;
-        _onStatus = onStatus;
+        if (to?.url == _channel?.url && to?.topic == _channel?.topic) return;
+        _end.Cancel();
+        _joined = false;
+        _channel = to;
+        if (to == null) return;
+        _end = new CancellationTokenSource();
+        var end = _end.Token;
+        Task.Run(() => Stay(to, end));
     }
 
-    public void SetInfo(ListenInfo info)
+    async Task Stay(Channel to, CancellationToken end)
     {
-        _info = info;
-        if (_thread == null) Start();
-    }
-
-    public void Stop()
-    {
-        _stop = true;
-        _thread?.Interrupt();
-    }
-
-    void Start()
-    {
-        _thread = new Thread(Run) { IsBackground = true, Name = "Listener" };
-        _thread.Start();
-    }
-
-    void Run()
-    {
-        var rng = new Random();
-        int delay = 5;
-        DateTime lastConnect = DateTime.MinValue;
-
-        while (!_stop)
+        for (int pause = 5; !end.IsCancellationRequested; pause = Math.Min(pause * 2, 120))
         {
-            // Force a new connection every 24 hours.
-            bool force24h = (DateTime.UtcNow - lastConnect).TotalHours >= 24;
-
-            var ws = new ClientWebSocket();
-            ws.Options.AddSubProtocol("websocket");
-            try
-            {
-                ws.ConnectAsync(new Uri(_info.Url), CancellationToken.None).GetAwaiter().GetResult();
-                lastConnect = DateTime.UtcNow;
-                delay = 5;
-                SetListening(false);
-                Join(ws);
-                Pump(ws);
-            }
-            catch (ThreadInterruptedException) { break; }
-            catch (Exception ex) { Log.Write("listener: " + ex.GetType().Name); }
-            finally
-            {
-                SetListening(false);
-                try { ws.Dispose(); } catch { }
-            }
-
-            if (_stop) break;
-            // Wait between 5 and 60 seconds before reconnecting.
-            int wait = delay * 1000 + rng.Next(1000);
-            delay = Math.Min(delay * 2, 60);
-            try { Thread.Sleep(wait); } catch (ThreadInterruptedException) { break; }
+            try { await Hear(to, end); }
+            catch (Exception e) { if (!end.IsCancellationRequested) Log.Write("channel: " + e.GetBaseException().GetType().Name); }
+            if (end.IsCancellationRequested) return;
+            if (_joined) pause = 5;
+            _joined = false;
+            await Task.Delay(pause * 1000);
         }
     }
 
-    void Join(ClientWebSocket ws)
+    async Task Hear(Channel to, CancellationToken end)
     {
-        string joinRef = (++_ref).ToString();
-        Send(ws, new { topic = _info.Topic, @event = "phx_join", payload = new {
-            config = new { broadcast = new { ack = false, self = false }, presence = new { enabled = false }, @private = false }
-        }, @ref = joinRef, join_ref = joinRef });
-    }
-
-    void Pump(ClientWebSocket ws)
-    {
-        var buf   = new byte[65536];
-        var sb    = new StringBuilder();
-        var timer = new System.Threading.Timer(_ => SendHeartbeat(ws), null, 25_000, 25_000);
-        _heartbeatPending = false;
-        DateTime lastHb = DateTime.UtcNow;
-        string joinRef = _ref.ToString();
-
-        try
+        // Every heartbeat is answered. A minute without any sound means that the line is dead, whatever Windows believes.
+        using (var silence = CancellationTokenSource.CreateLinkedTokenSource(end))
+        using (var socket = new ClientWebSocket())
         {
-            while (!_stop && ws.State == WebSocketState.Open)
+            silence.CancelAfter(60000);
+            await socket.ConnectAsync(new Uri(to.url), silence.Token);
+            var config = new { broadcast = new { ack = false, self = false }, presence = new { enabled = false }, @private = false };
+            await Say(socket, to.topic, "phx_join", new { config }, "1", silence.Token);
+            var beats = Beat(socket, silence.Token);
+
+            var part = new byte[8192];
+            var text = new MemoryStream();
+            for (;;)
             {
-                // Check if last heartbeat was not answered within ~30 seconds.
-                if (_heartbeatPending && (DateTime.UtcNow - lastHb).TotalSeconds > 30)
-                {
-                    Log.Write("listener: heartbeat timeout, reconnecting");
-                    return;
-                }
+                var got = await socket.ReceiveAsync(new ArraySegment<byte>(part), silence.Token);
+                if (got.MessageType == WebSocketMessageType.Close) break;
+                silence.CancelAfter(60000);
+                text.Write(part, 0, got.Count);
+                if (!got.EndOfMessage) continue;
+                var message = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(text.ToArray()));
+                text.SetLength(0);
 
-                var seg = new ArraySegment<byte>(buf);
-                var result = ws.ReceiveAsync(seg, CancellationToken.None).GetAwaiter().GetResult();
-                if (result.MessageType == WebSocketMessageType.Close) return;
-
-                sb.Append(Encoding.UTF8.GetString(buf, 0, result.Count));
-                if (!result.EndOfMessage) continue;
-
-                var text = sb.ToString(); sb.Clear();
-                Dictionary<string, object> msg;
-                try { msg = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text); }
-                catch { continue; }
-
-                var ev = msg.S("event");
-                if (ev == "phx_reply")
+                string what = message["event"] as string;
+                if (what == "phx_reply" && message["ref"] as string == "1")
                 {
-                    // Join confirmation.
-                    if (msg.TryGetValue("payload", out var pl) && pl is Dictionary<string, object> pd && pd.S("status") == "ok"
-                        && msg.S("join_ref") == joinRef)
-                        SetListening(true);
-                    // Heartbeat reply.
-                    if (msg.S("topic") == "phoenix") { _heartbeatPending = false; lastHb = DateTime.UtcNow; }
+                    var reply = message["payload"] as Dictionary<string, object>;
+                    if (reply == null || reply["status"] as string != "ok") break;
+                    _joined = !end.IsCancellationRequested;
+                    _wake(); // whatever was said before it could hear
                 }
-                else if (ev == "broadcast")
-                {
-                    _wake?.Invoke();
-                }
-                else if (ev == "phx_error" || ev == "phx_close")
-                {
-                    return;
-                }
+                else if (what == "broadcast") _wake();
+                else if (what == "phx_error" || what == "phx_close") break;
             }
+            silence.Cancel();
+            try { await beats; } catch (Exception) { } // it ends because of the line above
         }
-        finally { timer.Dispose(); }
     }
 
-    // Shared flag between Pump (reads) and the timer callback (writes); bool writes are atomic on CLR.
-    volatile bool _heartbeatPending;
-
-    void SendHeartbeat(ClientWebSocket ws)
+    static async Task Beat(ClientWebSocket socket, CancellationToken end)
     {
-        try
+        for (int n = 2; ; n++)
         {
-            _heartbeatPending = true;
-            Send(ws, new { topic = "phoenix", @event = "heartbeat", payload = new { }, @ref = (++_ref).ToString(), join_ref = (object)null });
+            await Task.Delay(25000, end);
+            await Say(socket, "phoenix", "heartbeat", new { }, n.ToString(), end);
         }
-        catch { }
     }
 
-    void Send(ClientWebSocket ws, object msg)
+    static Task Say(ClientWebSocket socket, string topic, string what, object payload, string number, CancellationToken end)
     {
-        var json  = new JavaScriptSerializer().Serialize(msg);
-        var bytes = Encoding.UTF8.GetBytes(json);
-        ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None).GetAwaiter().GetResult();
-    }
-
-    void SetListening(bool v)
-    {
-        if (Listening == v) return;
-        Listening = v;
-        _onStatus?.Invoke(v);
+        string text = new JavaScriptSerializer().Serialize(new { topic, @event = what, payload, @ref = number, join_ref = topic == "phoenix" ? null : "1" });
+        return socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(text)), WebSocketMessageType.Text, true, end);
     }
 }

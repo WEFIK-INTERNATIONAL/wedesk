@@ -1,401 +1,379 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using System.Threading;
-using System.Web.Script.Serialization;
-using Microsoft.Win32;
 
-// Two background threads: one asks the server, one prints.
-// Reports are kept until the question that sent them is answered.
-class Worker
+/// <summary>What the window shows. Neither a shop nor a code: not connected. The shop is "" until the first answer.</summary>
+sealed class Status
 {
-    readonly string _site;
-    string _key;
-    readonly Listener _listener;
-    readonly Action<string> _onShop;      // null = not connected
-    readonly Action<string> _onStatus;    // status line text
-    readonly Action         _onLostKey;   // 401 — lost the key
+    public string Shop, Code, Line;
+}
 
-    string _shop;
-    bool _fresh = true;        // first question since we started
-    int _nextSecs = 5;
-    bool _ready = false;       // true when nothing is being drawn
-
-    // Reports waiting to be confirmed.
-    readonly object _rlock = new object();
-    readonly List<ReportItem> _pending = new List<ReportItem>();
-    readonly List<ReportItem> _sent    = new List<ReportItem>();
-
-    // Current work being printed.
-    WorkItem _work;
-    readonly object _wlock = new object();
-
-    // Internet backoff.
-    int _backoffSecs = 2;
-
-    // Event to wake the asker immediately.
-    readonly ManualResetEventSlim _wake = new ManualResetEventSlim(false);
-
-    // Update: try each version at most once per hour.
-    string _lastUpdateVersion;
-    DateTime _lastUpdateTry = DateTime.MinValue;
-
-    public Worker(string site, string key, Listener listener, Action<string> onShop, Action<string> onStatus, Action onLostKey)
+/// <summary>
+/// Asks the site for work, has it printed, and says what became of it. Four threads: one asks, one prints, one follows the
+/// print jobs in Windows' queue, one looks for new printers. What they share is behind one lock.
+/// </summary>
+sealed class Worker
+{
+    sealed class Report
     {
-        _site = site; _key = key; _listener = listener;
-        _onShop = onShop; _onStatus = onStatus; _onLostKey = onLostKey;
+        public string File, State, Note;
+        public int? Pages;
+    }
+
+    /// <summary>So many files may stand in Windows' queue while nothing is wrong. The printer never waits, and Stop is easy.</summary>
+    const int Ahead = 3;
+
+    readonly string _site;
+    readonly Server _server;
+    readonly Listener _listener;
+    readonly Action<Status> _show;
+    readonly Action _replaced;
+    readonly AutoResetEvent _wake = new AutoResetEvent(false);
+    readonly ManualResetEvent _listed = new ManualResetEvent(false);
+
+    readonly object _lock = new object();
+    readonly List<Report> _reports = new List<Report>();
+    readonly List<Followed> _followed = new List<Followed>();
+    Work _work;
+
+    // Only the thread that asks touches these, except for what the window and Windows want from it.
+    string _key, _page;
+    bool _accepted, _fresh = true;
+    volatile bool _connect, _disconnect, _slept;
+    volatile List<Printer> _printers;
+    List<Printer> _told;
+    DateTime _nextUpdate;
+
+    readonly Status _status = new Status();
+
+    /// <param name="key">null when it is not connected yet.</param>
+    /// <param name="show">Called from any thread.</param>
+    /// <param name="replaced">A newer version has been started in place of this one.</param>
+    public Worker(string site, string key, Action<Status> show, Action replaced)
+    {
+        _site = site;
+        _key = key;
+        _accepted = key != null;
+        _show = show;
+        _replaced = replaced;
+        _server = new Server(site);
+        _listener = new Listener(Wake);
     }
 
     public void Start()
     {
-        SystemEvents.PowerModeChanged += (_, e) => { if (e.Mode == PowerModes.Resume) Wake(); };
-        new Thread(AskLoop)   { IsBackground = true, Name = "Asker" }.Start();
-        new Thread(PrintLoop) { IsBackground = true, Name = "Printer" }.Start();
-        WindowsQueue.StartPrinterPoller(Wake);
+        Show(_key == null ? null : "", null, _key == null ? "This computer is not connected." : "One moment.");
+        foreach (var loop in new Action[] { Ask, Print, Follow, LookForPrinters }) new Thread(() => loop()) { IsBackground = true, Name = loop.Method.Name }.Start();
     }
 
-    public void Wake() => _wake.Set();
+    public void Wake() { _wake.Set(); }
 
-    // --- Asker thread ---
+    /// <summary>The computer was asleep. The line to Supabase is dead by now, even if nobody has noticed.</summary>
+    public void Awake() { _slept = true; Wake(); }
 
-    void AskLoop()
+    public void Connect() { _connect = true; Wake(); }
+
+    public void Disconnect() { _disconnect = true; Wake(); }
+
+    /// <summary>The page where the owner accepts this computer, or the job list.</summary>
+    public void OpenSite()
     {
-        while (true)
+        string page = _page ?? _site + "/dashboard";
+        // Windows starts whatever it is given, so it only ever gets a page of our own site.
+        if (!page.StartsWith(_site + "/", StringComparison.Ordinal)) return;
+        try { Process.Start(page); }
+        catch (Exception e) { Log.Write("browser: " + e.Message); }
+    }
+
+    void Show(string shop, string code, string line)
+    {
+        lock (_status)
         {
-            _wake.Wait(TimeSpan.FromSeconds(_nextSecs));
-            _wake.Reset();
-            TryAsk();
+            if (_status.Shop == shop && _status.Code == code && _status.Line == line) return;
+            _status.Shop = shop;
+            _status.Code = code;
+            _status.Line = line;
+            _show(new Status { Shop = shop, Code = code, Line = line });
         }
     }
 
-    void TryAsk()
+    void Show(string line) { Show(_status.Shop, _status.Code, line); }
+
+    // ------------------------------------------------------------ asking
+
+    void Ask()
     {
+        for (int failed = 0; ;)
+        {
+            int seconds;
+            try
+            {
+                seconds = Question();
+                failed = 0;
+            }
+            catch (Refused)
+            {
+                Forget(_accepted ? "WeDesk no longer prints on this computer. Press Connect to change that." : "This computer was not accepted. Press Connect to try again.");
+                seconds = -1;
+            }
+            catch (Exception e)
+            {
+                Log.Write("question: " + e.GetBaseException().Message);
+                seconds = Math.Min(60, 2 << failed);
+                failed = Math.Min(failed + 1, 5);
+                if (failed > 1) Show("WeDesk cannot be reached. Trying again.");
+            }
+            _wake.WaitOne(seconds < 0 ? Timeout.Infinite : seconds * 1000);
+            Thread.Sleep(100); // two things that happen together are one question
+        }
+    }
+
+    /// <summary>One conversation with the site. Returns the seconds until the next one, or -1 when there is nothing to ask.</summary>
+    int Question()
+    {
+        if (_slept)
+        {
+            _slept = false;
+            _listener.Listen(null); // and again with the next answer
+        }
+        if (_disconnect)
+        {
+            _disconnect = false;
+            if (_key != null) _server.Goodbye(_key);
+            Forget("This computer is not connected.");
+        }
+        if (_key == null)
+        {
+            if (!_connect) return -1;
+            _listed.WaitOne(30000);
+            var hello = _server.Hello(Environment.MachineName, _printers ?? new List<Printer>());
+            _connect = false;
+            _key = hello.key;
+            _page = hello.page;
+            lock (_lock) _reports.Clear();
+            Log.Write("asks to be accepted with the code " + hello.code);
+            Show(null, hello.code, null);
+            OpenSite();
+        }
+
+        List<Report> reports;
+        var printers = _printers;
+        var question = new Dictionary<string, object> { { "version", Program.Version }, { "listening", _listener.Joined } };
+        if (_fresh) question["fresh"] = true;
+        if (printers != null && printers != _told) question["printers"] = printers;
+        lock (_lock)
+        {
+            reports = _reports.Take(100).ToList();
+            question["reports"] = reports.Select(Wire).ToList();
+            question["holding"] = _followed.Select(f => f.File).Concat(_work == null ? new string[0] : new[] { _work.file }).ToList();
+            question["ready"] = _work == null && _followed.Count(f => f.Trouble == null) < Ahead;
+        }
+        var answer = _server.Ask(_key, question);
+        lock (_lock) _reports.RemoveAll(reports.Contains);
+        if (printers != null) _told = printers;
+        if (answer.shop == null) return Math.Max(2, answer.next); // the owner is still looking at the code
+
+        if (!_accepted)
+        {
+            Memory.Save(_site, _key);
+            _accepted = true;
+            _page = null;
+        }
+        _fresh = false;
+        _listener.Listen(answer.listen);
+        bool busy;
+        string line;
+        lock (_lock)
+        {
+            foreach (string file in answer.stop ?? new string[0])
+            {
+                if (_work != null && _work.file == file) _work.Cancel.Cancel();
+                foreach (var one in _followed) if (one.File == file) one.Stop("stopped");
+            }
+            if (answer.work != null) { _work = answer.work; Monitor.PulseAll(_lock); }
+            busy = _work != null || _followed.Count > 0;
+            line = _followed.Any(f => f.Trouble != null) ? "The printer has stopped. Look at the printer, or in WeDesk."
+                : _work != null ? "Printing " + _work.title.Replace("WeDesk ", "") + "."
+                : busy ? "The printer is working." : "Waiting for jobs.";
+        }
+        Show(answer.shop, null, line);
+        if (!busy && Update(answer.version)) return -1;
+
+        int next = answer.work != null ? 60 : Math.Max(1, answer.next); // with work it is woken when it can take more
+        return busy && !_listener.Joined ? Math.Min(next, 4) : next; // without the line it hears of Stop only by asking
+    }
+
+    /// <summary>The key is worth nothing any more. What is on its way to the printer belongs to nobody now.</summary>
+    void Forget(string line)
+    {
+        Memory.Clear();
+        _listener.Listen(null);
+        _key = _page = null;
+        _accepted = false;
+        _fresh = true;
+        _told = null;
+        lock (_lock)
+        {
+            _work?.Cancel.Cancel();
+            foreach (var one in _followed) one.Stop("stopped");
+        }
+        Show(null, null, line);
+    }
+
+    /// <summary>True when a newer version is taking over. Tried at most once an hour.</summary>
+    bool Update(string version)
+    {
+        Version theirs;
+        if (!Version.TryParse(version ?? "", out theirs) || theirs <= Setup.Version || DateTime.UtcNow < _nextUpdate) return false;
+        _nextUpdate = DateTime.UtcNow.AddHours(1);
         try
         {
-            var printers = GetPrinters();
-            var body = BuildBody(printers);
+            Log.Write("getting version " + version);
+            if (!Setup.Replace(_server.NewProgram())) return false;
+        }
+        catch (Exception e)
+        {
+            Log.Write("update: " + e.GetBaseException().Message);
+            return false;
+        }
+        _replaced();
+        return true;
+    }
 
-            Answer ans;
-            try { ans = Server.Ask(body); }
-            catch (UnauthorizedException) { _onLostKey(); return; }
-            catch (Exception ex) { OnNoInternet(ex); return; }
+    static Dictionary<string, object> Wire(Report report)
+    {
+        var wire = new Dictionary<string, object> { { "file", report.File }, { "state", report.State }, { "note", report.Note } };
+        if (report.Pages != null) wire["pages"] = report.Pages;
+        return wire;
+    }
 
-            _backoffSecs = 2;
-            _fresh = false;
+    /// <summary>Kept until the site has heard it. Only the newest word about a file that is still printing matters.</summary>
+    void Say(string file, string state, string note, int? pages = null)
+    {
+        _reports.RemoveAll(r => r.File == file && r.State == "printing");
+        _reports.Add(new Report { File = file, State = state, Note = note, Pages = pages });
+    }
 
-            // The server received our reports; drop them so they are not sent again.
-            lock (_rlock) { _sent.Clear(); }
+    // ------------------------------------------------------------ printing
 
-            _shop = ans.Shop;
-            _onShop(ans.Shop);
-            _nextSecs = Math.Max(1, ans.Next);
-
-            if (ans.Listen.HasValue && _listener != null)
-                _listener.SetInfo(ans.Listen.Value);
-
-            // Check for a software update.
-            if (ans.Version != null && ans.Version != Program.Version
-                && ans.Version != _lastUpdateVersion
-                && (DateTime.UtcNow - _lastUpdateTry).TotalHours >= 1)
+    void Print()
+    {
+        try { Spooler.DeleteLeftovers(); }
+        catch (Exception e) { Log.Write("leftovers: " + e.Message); }
+        for (;;)
+        {
+            Work work;
+            lock (_lock)
             {
-                _lastUpdateVersion = ans.Version;
-                _lastUpdateTry = DateTime.UtcNow;
-                TryUpdate(ans.Version);
-            }
-
-            // Hand work to the print thread.
-            if (ans.Work != null)
-            {
-                lock (_wlock)
-                {
-                    if (_work == null) { _work = ans.Work; Monitor.Pulse(_wlock); }
-                }
-            }
-
-            // Stop is handled by the print thread checking the stop list.
-            if (ans.Stop != null && ans.Stop.Length > 0)
-                foreach (var id in ans.Stop)
-                    CancelWork(id);
-        }
-        catch (Exception ex) { Log.Write("ask: " + ex.Message); }
-    }
-
-    Dictionary<string, object> BuildBody(object[] printers)
-    {
-        List<ReportItem> reports;
-        lock (_rlock)
-        {
-            // Move pending into sent so they can be re-sent if this question fails.
-            _sent.Clear();
-            _sent.AddRange(_pending);
-            _pending.Clear();
-            reports = new List<ReportItem>(_sent);
-        }
-
-        bool ready;
-        lock (_wlock) { ready = _work == null && _ready; }
-
-        var body = new Dictionary<string, object>
-        {
-            ["version"]   = Program.Version,
-            ["listening"] = _listener?.Listening ?? false,
-            ["ready"]     = ready,
-            ["reports"]   = ReportItems(reports),
-        };
-        if (_fresh)       body["fresh"]    = true;
-        if (printers != null) body["printers"] = printers;
-        return body;
-    }
-
-    object[] ReportItems(List<ReportItem> list)
-    {
-        var arr = new object[list.Count];
-        for (int i = 0; i < list.Count; i++)
-        {
-            var r = list[i];
-            var d = new Dictionary<string, object> { ["file"] = r.File, ["state"] = r.State, ["note"] = r.Note };
-            if (r.Pages.HasValue) d["pages"] = r.Pages.Value;
-            arr[i] = d;
-        }
-        return arr;
-    }
-
-    void OnNoInternet(Exception ex)
-    {
-        Log.Write("no internet: " + ex.GetType().Name);
-        _onStatus("No internet. Trying again.");
-        _nextSecs = _backoffSecs;
-        _backoffSecs = Math.Min(_backoffSecs * 2, 60);
-    }
-
-    void CancelWork(string fileId)
-    {
-        lock (_wlock)
-        {
-            if (_work?.File == fileId) { _work = null; Monitor.Pulse(_wlock); }
-        }
-    }
-
-    // --- Printer thread ---
-
-    void PrintLoop()
-    {
-        while (true)
-        {
-            WorkItem work;
-            lock (_wlock)
-            {
-                while (_work == null) Monitor.Wait(_wlock);
+                while (_work == null) Monitor.Wait(_lock);
                 work = _work;
             }
-            _ready = false;
-            _onStatus("Printing " + (_shop ?? ""));
-            DoPrint(work);
-            lock (_wlock) { if (_work == work) _work = null; }
-            _ready = true;
+            var jobs = new List<int>();
+            int pages = 1;
+            Trouble trouble = null;
+            try
+            {
+                if (work.type == "test") jobs.Add(Paper.PrintTest(work));
+                else pages = Paper.Print(work, Download(work), jobs);
+            }
+            catch (Exception e)
+            {
+                trouble = work.Cancel.IsCancellationRequested ? new Trouble("stopped") : e as Trouble ?? new Trouble("error");
+                if (!(e is Trouble)) Log.Write("printing: " + e);
+                foreach (int job in jobs) Spooler.Delete(work.printer, job); // no slip without its papers
+            }
+            lock (_lock)
+            {
+                if (trouble != null) Say(work.file, "failed", trouble.Note, trouble.Pages);
+                else
+                {
+                    var followed = new Followed(work.file, pages, work.printer, jobs);
+                    if (work.Cancel.IsCancellationRequested) followed.Stop("stopped"); // a moment too late
+                    _followed.Add(followed);
+                    Monitor.PulseAll(_lock);
+                }
+                _work = null;
+            }
             Wake();
         }
     }
 
-    void DoPrint(WorkItem work)
+    byte[] Download(Work work)
     {
-        if (work.Type == "test")
+        for (int time = 1; ; time++)
         {
-            try
+            try { return _server.File(_key, work.file, work.Cancel.Token); }
+            catch (Gone) { throw new Trouble("stopped"); }
+            catch (Refused) { throw new Trouble("stopped"); }
+            catch (Exception e)
             {
-                var printers = WindowsQueue.GetPrinters();
-                bool color = work.Color;
-                int jobId = Paper.PrintTest(work.Printer, color);
-                Report(work.File, "printing", null, null);
-                WatchJob(work.File, work.Printer, jobId);
+                if (time == 6 || work.Cancel.IsCancellationRequested) throw;
+                Log.Write("download: " + e.GetBaseException().Message);
+                work.Cancel.Token.WaitHandle.WaitOne(time * 2000);
             }
-            catch (PrintException ex) { Report(work.File, "failed", ex.Message, null); }
-            catch (Exception ex) { Log.Write("test print: " + ex.Message); Report(work.File, "failed", "error", null); }
-            return;
         }
+    }
 
-        // Download file bytes.
-        byte[] fileBytes;
-        try { fileBytes = Server.GetFile(work.File); }
-        catch (GoneException) { Report(work.File, "failed", "error", null); return; }
-        catch (UnauthorizedException) { _onLostKey(); return; }
-        catch (Exception ex) { Log.Write("download: " + ex.Message); Report(work.File, "failed", "error", null); return; }
+    // ------------------------------------------------------------ following
 
-        // Print slip first.
-        if (work.Slip.HasValue)
+    void Follow()
+    {
+        for (;;)
         {
-            try
+            Followed[] list;
+            lock (_lock)
             {
-                int slipJob = Paper.PrintSlip(work.Printer, work.Title, work.Slip.Value);
-                WatchJob(work.File + ":slip", work.Printer, slipJob);
+                while (_followed.Count == 0) Monitor.Wait(_lock);
+                list = _followed.ToArray();
             }
-            catch (Exception ex) { Log.Write("slip: " + ex.Message); }
-        }
-
-        // Build the order and start the helper to find the page count.
-        var sheet = Paper.MakeSheet(work.Printer, work.Color, work.Duplex, false /*orientation found after render*/);
-        var order = new Order
-        {
-            Type  = work.Type, Color = work.Color,
-            Range = work.Range ?? "", Paper = sheet, File = fileBytes
-        };
-
-        Helper helper;
-        PageCount count;
-        try { (helper, count) = Helper.Start(order); }
-        catch (HelperException ex) { Report(work.File, "failed", ex.Note, null); return; }
-        catch (Exception ex) { Log.Write("helper start: " + ex.Message); Report(work.File, "failed", "broken", null); return; }
-
-        using (helper)
-        {
-            // Check page count against what the shop was shown.
-            if (work.Pages.HasValue && count.InFile > work.Pages.Value)
+            foreach (var one in list)
             {
-                Report(work.File, "failed", "pages", count.InFile);
-                return;
-            }
-
-            bool canCopies = Paper.DriverCanCopies(work.Printer, work.Copies, count.ToPrint);
-            // Rebuild the sheet now we know orientation.
-            sheet = Paper.MakeSheet(work.Printer, work.Color, work.Duplex, count.OnItsSide);
-
-            Report(work.File, "printing", null, null);
-
-            // Run the helper once per soft-copy. First copy already running.
-            int softCopies = canCopies ? 1 : work.Copies;
-            int jobId;
-            try
-            {
-                jobId = Paper.PrintFile(work.Printer, work.Title, work.Color, work.Duplex, count.OnItsSide,
-                    work.Copies, canCopies, helper, sheet, count);
-            }
-            catch (PrintException ex) { Report(work.File, "failed", ex.Message, null); return; }
-            catch (HelperException ex) { Report(work.File, "failed", ex.Note, null); return; }
-            catch (Exception ex) { Log.Write("print: " + ex.Message); Report(work.File, "failed", "error", null); return; }
-
-            if (!canCopies && work.Copies > 1)
-            {
-                // Remaining copies: re-start the helper for each.
-                for (int c = 1; c < work.Copies; c++)
+                try
                 {
-                    // Check whether we were asked to stop.
-                    lock (_wlock) { if (_work == null) break; }
-
-                    Helper h2 = null; PageCount c2;
-                    try { (h2, c2) = Helper.Start(order); }
-                    catch { break; }
-                    using (h2)
+                    string before = one.Trouble;
+                    bool over = one.Look();
+                    if (!over && one.Trouble == before) continue;
+                    lock (_lock)
                     {
-                        try
+                        if (over)
                         {
-                            Paper.PrintFile(work.Printer, work.Title, work.Color, work.Duplex, count.OnItsSide,
-                                1, false, h2, sheet, c2);
+                            _followed.Remove(one);
+                            Say(one.File, one.End == null ? "done" : "failed", one.End, one.End == null ? one.Pages : (int?)null);
                         }
-                        catch { break; }
+                        else Say(one.File, "printing", one.Trouble);
                     }
+                    Wake();
                 }
+                catch (Exception e) { Log.Write("following: " + e.Message); }
             }
-
-            WatchJob(work.File, work.Printer, jobId);
+            Thread.Sleep(500);
         }
     }
 
-    void WatchJob(string fileId, string printerName, int jobId)
+    // ------------------------------------------------------------ printers
+
+    void LookForPrinters()
     {
-        using (var done = new ManualResetEventSlim(false))
+        for (;;)
         {
-            WindowsQueue.Watch(printerName, jobId, fileId, (id, s) =>
+            string names = "";
+            try
             {
-                if (s.Done)   { Report(id, "done",   null,   null); done.Set(); }
-                else if (s.Failed) { Report(id, "failed", s.Note, null); done.Set(); }
-                else if (s.Note != null) Report(id, "printing", s.Note, null);
-                Wake();
-            });
-            done.Wait();
-        }
-    }
-
-    void Report(string file, string state, string note, int? pages)
-    {
-        lock (_rlock) _pending.Add(new ReportItem { File = file, State = state, Note = note, Pages = pages });
-        Wake();
-    }
-
-    // --- Printers ---
-
-    object[] _lastPrinters;
-
-    object[] GetPrinters()
-    {
-        var list = WindowsQueue.GetPrinters();
-        var arr  = new object[list.Count];
-        for (int i = 0; i < list.Count; i++)
-        {
-            var p = list[i];
-            arr[i] = new Dictionary<string, object> { ["name"] = p.Name, ["color"] = p.Color, ["duplex"] = p.Duplex };
-        }
-        // Send only when changed.
-        string json = new JavaScriptSerializer().Serialize(arr);
-        string last = _lastPrinters != null ? new JavaScriptSerializer().Serialize(_lastPrinters) : null;
-        if (json == last) return null;
-        _lastPrinters = arr;
-        return arr;
-    }
-
-    // --- Self-update ---
-
-    void TryUpdate(string version)
-    {
-        // Only update when nothing is printing.
-        lock (_wlock) { if (_work != null) return; }
-        try
-        {
-            var url   = _site.TrimEnd('/') + "/WeDesk-Printer.exe";
-            Log.Write("updating to " + version);
-            var bytes = Server.Download(url);
-            // Verify: must be a Windows PE and have the right ProductVersion.
-            if (!IsPe(bytes)) { Log.Write("update: not a PE"); return; }
-            var pv = ReadProductVersion(bytes);
-            if (pv != version) { Log.Write("update: version mismatch " + pv); return; }
-            System.IO.File.WriteAllBytes(Setup.Exe, bytes);
-            System.Diagnostics.Process.Start(Setup.Exe, "/update");
-            Environment.Exit(0);
-        }
-        catch (Exception ex) { Log.Write("update: " + ex.Message); }
-    }
-
-    static bool IsPe(byte[] b)
-    {
-        if (b.Length < 64) return false;
-        if (b[0] != 'M' || b[1] != 'Z') return false;
-        int pe = BitConverter.ToInt32(b, 60);
-        return pe > 0 && pe + 4 < b.Length && b[pe] == 'P' && b[pe + 1] == 'E';
-    }
-
-    static string ReadProductVersion(byte[] b)
-    {
-        // Scan for the VS_VERSION_INFO block marker — good enough for our own exe.
-        try
-        {
-            var marker = System.Text.Encoding.Unicode.GetBytes("VS_VERSION_INFO");
-            for (int i = 0; i < b.Length - marker.Length; i++)
+                names = string.Join("\n", Spooler.Names());
+                var list = Spooler.Printers();
+                if (_printers == null || !list.SequenceEqual(_printers)) { _printers = list; Wake(); }
+            }
+            catch (Exception e) { Log.Write("printers: " + e.Message); }
+            _listed.Set();
+            // A new printer is noticed at once, a change to one after five minutes.
+            for (int i = 0; i < 30; i++)
             {
-                bool ok = true;
-                for (int j = 0; j < marker.Length; j++) if (b[i + j] != marker[j]) { ok = false; break; }
-                if (!ok) continue;
-                // Skip 2 bytes padding, then VS_FIXEDFILEINFO starts 6 bytes in. ProductVersion at offset 48 from struct start.
-                int vi = i + marker.Length + 2;
-                if (vi + 52 > b.Length) break;
-                // VS_FIXEDFILEINFO.dwProductVersionMS (offset 48) and dwProductVersionLS (offset 52).
-                int ms = BitConverter.ToInt32(b, vi + 48);
-                int ls = BitConverter.ToInt32(b, vi + 52);
-                int maj = (ms >> 16) & 0xFFFF, min = ms & 0xFFFF;
-                int bld = (ls >> 16) & 0xFFFF;
-                return maj + "." + min + "." + bld;
+                Thread.Sleep(10000);
+                try { if (string.Join("\n", Spooler.Names()) != names) break; }
+                catch (Exception) { }
             }
         }
-        catch { }
-        return null;
     }
 }
-
-struct ReportItem { public string File, State, Note; public int? Pages; }

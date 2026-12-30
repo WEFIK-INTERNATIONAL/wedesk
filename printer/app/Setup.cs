@@ -4,223 +4,202 @@ using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-// Install, update and remove the program. Home: %LOCALAPPDATA%\WeDesk Printer.
-// A Start menu shortcut is left out: creating it needs the Windows Script Host COM object
-// (IWshRuntimeLibrary), which requires a COM reference that the csproj avoids.
+/// <summary>Installs the program for one Windows user, which needs no administrator, keeps it up to date, and removes it.</summary>
 static class Setup
 {
-    public static readonly string Home = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeDesk Printer");
-    public static readonly string Exe  = Path.Combine(Home, "WeDesk Printer.exe");
-    public static readonly string Parts = Path.Combine(Home, "parts");
-    const string RegRun    = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string RegUninst = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WeDesk Printer";
+    public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Program.Name);
+    static readonly string Exe = Path.Combine(Home, Program.Name + ".exe");
+    static readonly string Old = Exe + ".old";
+    static readonly string Parts = Path.Combine(Home, "parts");
+    static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Program.Name + ".lnk");
+    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string Uninstall = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WeDesk Printer";
 
-    public static bool RunningFromHome => string.Equals(
-        Assembly.GetExecutingAssembly().Location, Exe, StringComparison.OrdinalIgnoreCase);
+    static readonly Assembly Own = typeof(Setup).Assembly;
+    public static readonly Version Version = Own.GetName().Version;
+    public static readonly bool Installed = string.Equals(Own.Location, Exe, StringComparison.OrdinalIgnoreCase);
 
-    // Ask the user, then install. Returns true when this process should exit.
-    public static bool OfferInstall(string site, bool silent)
+    /// <summary>Asks, installs, and opens the installed program. Opening the download again only opens the program.</summary>
+    public static void Install(string site, bool ask)
     {
-        if (!silent)
+        if (!ask || !File.Exists(Exe) || VersionOf(Exe) < Version)
         {
-            using (var dlg = new InstallDialog())
-            {
-                if (dlg.ShowDialog() != DialogResult.OK) return true;
-            }
+            const string question = "Install WeDesk Printer on this computer?\n\nIt prints the jobs of your shop on this computer's printers when you press Print in WeDesk. "
+                + "It starts together with Windows and stays next to the clock. You can remove it at any time, like every other app.";
+            if (ask && MessageBox.Show(question, Program.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            EndRunning();
+            Directory.CreateDirectory(Home);
+            // Only the content: with a copy Windows would remember that it was downloaded, and warn at every start.
+            Patiently(() => File.WriteAllBytes(Exe, File.ReadAllBytes(Own.Location)));
+            Register();
         }
-        Install(site);
-        return true; // the installed copy takes over
+        Process.Start(new ProcessStartInfo(Exe, site == null ? "" : "/site \"" + site + "\"") { WorkingDirectory = Home });
     }
 
-    public static void Install(string site)
+    /// <summary>
+    /// Puts a newer program in the place of this one and starts it. A running program cannot be overwritten, but renamed.
+    /// False when it is not newer.
+    /// </summary>
+    public static bool Replace(byte[] program)
     {
-        // Ask a running older copy to quit.
+        string next = Exe + ".new";
+        File.WriteAllBytes(next, program);
+        if (FileVersionInfo.GetVersionInfo(next).ProductName != Program.Name || VersionOf(next) <= Version)
+        {
+            File.Delete(next);
+            return false;
+        }
+        File.Delete(Old);
+        File.Move(Exe, Old);
         try
         {
-            var ev = EventWaitHandle.OpenExisting(@"Local\WeDeskPrinterQuit");
-            ev.Set();
-            // Wait up to 10 seconds, then end the old process ourselves.
-            if (!WaitForOldExeToLeave(10_000))
-            {
-                var old = FindOldProcess();
-                old?.Kill();
-            }
+            File.Move(next, Exe);
+            Process.Start(new ProcessStartInfo(Exe, "/update") { WorkingDirectory = Home });
+            return true;
         }
-        catch (WaitHandleCannotBeOpenedException) { /* nobody is running */ }
-
-        Directory.CreateDirectory(Home);
-        File.Copy(Assembly.GetExecutingAssembly().Location, Exe, overwrite: true);
-        ExtractParts();
-        RegisterStartup(site);
-        RegisterUninstall();
-        // Start the installed copy and exit.
-        Process.Start(Exe);
+        catch (Exception)
+        {
+            File.Delete(Exe);
+            File.Move(Old, Exe);
+            throw;
+        }
     }
 
-    // Called by the installed copy on /update. The new exe was placed next to it; we just restart it.
-    public static void FinishUpdate()
+    /// <summary>The first start of a newer version.</summary>
+    public static void Updated()
     {
-        // Caller already verified the new exe. It was written to Exe already (see Worker.TryUpdate).
-        ExtractParts();
-        RegisterStartup(null); // keep existing site
+        Register();
+        try { Patiently(() => File.Delete(Old)); }
+        catch (Exception e) { Log.Write("old version: " + e.Message); }
     }
 
-    public static void Remove(bool quiet)
+    public static void Remove(bool ask)
     {
-        if (!quiet)
+        if (ask && MessageBox.Show("Remove WeDesk Printer from this computer? WeDesk can then no longer print here.", Program.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        EndRunning();
+        string site, key;
+        Memory.Load(out site, out key);
+        if (key != null) new Server(site).Goodbye(key);
+        using (var run = Registry.CurrentUser.CreateSubKey(Run)) run.DeleteValue(Program.Name, false);
+        Registry.CurrentUser.DeleteSubKeyTree(Uninstall, false);
+        File.Delete(Shortcut);
+        // This program is in the folder itself, so somebody else has to delete it a moment later.
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c ping -n 4 127.0.0.1 >nul & rmdir /s /q \"" + Home + "\"")
         {
-            if (MessageBox.Show(
-                "Remove WeDesk Printer from this computer?",
-                "WeDesk Printer",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        }
-        // Tell the server we are going.
-        Server.Goodbye();
-        // Ask the running instance to quit.
-        try
-        {
-            var ev = EventWaitHandle.OpenExisting(@"Local\WeDeskPrinterQuit");
-            ev.Set();
-            WaitForOldExeToLeave(5000);
-        }
-        catch (WaitHandleCannotBeOpenedException) { }
-
-        // Remove registry entries.
-        Registry.CurrentUser.DeleteSubKey(RegUninst, throwOnMissingSubKey: false);
-        using (var run = Registry.CurrentUser.OpenSubKey(RegRun, writable: true))
-            run?.DeleteValue("WeDesk Printer", throwOnMissingValue: false);
-
-        // Schedule folder deletion via cmd because the running exe cannot delete itself.
-        var folder = Home;
-        var args = $"/c ping 127.0.0.1 -n 4 >nul & rmdir /s /q \"{folder}\"";
-        Process.Start(new ProcessStartInfo("cmd.exe", args)
-        {
-            CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, UseShellExecute = true
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath(),
         });
     }
 
-    public static void ExtractParts()
+    /// <summary>The path of render.exe and what it needs. They come out of this program, again after an update or when something is missing.</summary>
+    public static string Part(string name)
     {
-        Directory.CreateDirectory(Parts);
-        var zipBytes = GetEmbeddedParts();
-        using (var ms = new System.IO.MemoryStream(zipBytes))
-        using (var zip = new ZipArchive(ms, ZipArchiveMode.Read))
+        string mark = Path.Combine(Parts, "version.txt"), version = Own.GetCustomAttribute<AssemblyInformationalVersionAttribute>().InformationalVersion;
+        using (var zip = new ZipArchive(Own.GetManifestResourceStream("parts.zip"), ZipArchiveMode.Read))
         {
-            foreach (var entry in zip.Entries)
+            bool complete = File.Exists(mark) && File.ReadAllText(mark) == version;
+            foreach (var part in zip.Entries)
             {
-                var dest = Path.Combine(Parts, entry.FullName);
-                Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                using (var src = entry.Open())
-                using (var dst = File.Create(dest))
-                    src.CopyTo(dst);
+                string path = Path.Combine(Parts, part.Name);
+                if (complete && File.Exists(path) && new FileInfo(path).Length == part.Length) continue;
+                Directory.CreateDirectory(Parts);
+                using (var from = part.Open())
+                using (var to = File.Create(path)) from.CopyTo(to);
             }
+            if (!complete) File.WriteAllText(mark, version);
         }
+        return Path.Combine(Parts, name);
     }
 
-    public static bool PartsComplete()
+    static Version VersionOf(string exe)
     {
-        return File.Exists(Path.Combine(Parts, "render.exe")) &&
-               File.Exists(Path.Combine(Parts, "pdfium.dll"));
+        var info = FileVersionInfo.GetVersionInfo(exe);
+        return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
     }
 
-    static byte[] GetEmbeddedParts()
+    /// <summary>Start with Windows, the entry under installed apps, and the one in the Start menu.</summary>
+    static void Register()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using (var s = asm.GetManifestResourceStream("parts.zip"))
+        using (var run = Registry.CurrentUser.CreateSubKey(Run)) run.SetValue(Program.Name, "\"" + Exe + "\" /tray");
+        using (var app = Registry.CurrentUser.CreateSubKey(Uninstall))
         {
-            var buf = new byte[s.Length];
-            s.Read(buf, 0, buf.Length);
-            return buf;
+            app.SetValue("DisplayName", Program.Name);
+            app.SetValue("DisplayVersion", Program.Version);
+            app.SetValue("DisplayIcon", Exe);
+            app.SetValue("Publisher", "Wefik");
+            app.SetValue("InstallLocation", Home);
+            app.SetValue("UninstallString", "\"" + Exe + "\" /remove");
+            app.SetValue("QuietUninstallString", "\"" + Exe + "\" /remove /quiet");
+            app.SetValue("EstimatedSize", 12000, RegistryValueKind.DWord); // KB
+            app.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            app.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
-    }
-
-    static void RegisterStartup(string site)
-    {
-        using (var key = Registry.CurrentUser.OpenSubKey(RegRun, writable: true))
+        try
         {
-            var val = "\"" + Exe + "\"";
-            if (site != null) val += " /site \"" + site + "\"";
-            key?.SetValue("WeDesk Printer", val);
+            var link = (IShellLinkW)new ShellLink();
+            link.SetPath(Exe);
+            link.SetWorkingDirectory(Home);
+            ((IPersistFile)link).Save(Shortcut, false);
         }
+        catch (Exception e) { Log.Write("shortcut: " + e.Message); }
     }
 
-    static void RegisterUninstall()
+    static void EndRunning()
     {
-        using (var key = Registry.CurrentUser.CreateSubKey(RegUninst))
-        {
-            if (key == null) return;
-            var v = Program.Version;
-            key.SetValue("DisplayName",      "WeDesk Printer");
-            key.SetValue("DisplayVersion",   v);
-            key.SetValue("DisplayIcon",      Exe);
-            key.SetValue("Publisher",        "Wefik");
-            key.SetValue("UninstallString",  "\"" + Exe + "\" /remove");
-            key.SetValue("QuietUninstallString", "\"" + Exe + "\" /remove /quiet");
-            key.SetValue("NoModify",  1, RegistryValueKind.DWord);
-            key.SetValue("NoRepair",  1, RegistryValueKind.DWord);
-            key.SetValue("EstimatedSize", 5000, RegistryValueKind.DWord); // KB
-        }
-    }
-
-    static bool WaitForOldExeToLeave(int ms)
-    {
-        // Poll until the file is not locked, up to ms milliseconds.
-        var end = Environment.TickCount + ms;
-        while (Environment.TickCount < end)
+        EventWaitHandle quit;
+        if (EventWaitHandle.TryOpenExisting(Program.QuitEvent, out quit)) quit.Set();
+        int own = Process.GetCurrentProcess().Id;
+        foreach (var other in Process.GetProcessesByName(Program.Name))
         {
             try
             {
-                using (File.Open(Exe, FileMode.Open, FileAccess.Write, FileShare.None)) return true;
+                if (other.Id == own || !string.Equals(other.MainModule.FileName, Exe, StringComparison.OrdinalIgnoreCase) || other.WaitForExit(8000)) continue;
+                other.Kill();
+                other.WaitForExit(5000);
             }
-            catch (IOException) { Thread.Sleep(200); }
+            catch (Exception e) { Log.Write("running program: " + e.Message); } // of another Windows user, or just gone
         }
-        return false;
     }
 
-    static Process FindOldProcess()
+    /// <summary>A program that has just ended, or a virus scanner, can hold a file for another moment.</summary>
+    static void Patiently(Action action)
     {
-        foreach (var p in Process.GetProcessesByName("WeDesk Printer"))
+        for (int time = 1; ; time++)
         {
-            try
-            {
-                if (string.Equals(p.MainModule.FileName, Exe, StringComparison.OrdinalIgnoreCase)) return p;
-            }
-            catch { }
+            try { action(); return; }
+            catch (Exception e) when (time < 20 && (e is IOException || e is UnauthorizedAccessException)) { Thread.Sleep(250); }
         }
-        return null;
     }
-}
 
-// A small modal dialog shown before installation.
-class InstallDialog : Form
-{
-    public InstallDialog()
+    // ------------------------------------------------------------ shobjidl_core.h, for the entry in the Start menu
+
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    class ShellLink { }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    interface IShellLinkW // the order of the lines is what counts
     {
-        Text = "WeDesk Printer";
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false; MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new System.Drawing.Size(400, 200);
-        Font = new System.Drawing.Font("Segoe UI", 10f);
-
-        var msg = new Label
-        {
-            Text = "Install WeDesk Printer?\r\n\r\n" +
-                   "It prints the jobs of your shop on this computer's printers when you " +
-                   "press Print in WeDesk. It starts with Windows and stays next to the clock. " +
-                   "You can remove it at any time under Installed apps.",
-            AutoSize = false,
-            Size = new System.Drawing.Size(360, 120),
-            Location = new System.Drawing.Point(20, 15),
-        };
-        var install = new Button { Text = "&Install", DialogResult = DialogResult.OK,  Location = new System.Drawing.Point(220, 155), Size = new System.Drawing.Size(80, 30) };
-        var cancel  = new Button { Text = "Cancel",  DialogResult = DialogResult.Cancel, Location = new System.Drawing.Point(310, 155), Size = new System.Drawing.Size(70, 30) };
-        AcceptButton = install; CancelButton = cancel;
-        Controls.AddRange(new Control[] { msg, install, cancel });
+        void GetPath(IntPtr file, int size, IntPtr data, uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription(IntPtr text, int size);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory(IntPtr folder, int size);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string folder);
+        void GetArguments(IntPtr arguments, int size);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+        void GetHotkey(out short key);
+        void SetHotkey(short key);
+        void GetShowCmd(out int show);
+        void SetShowCmd(int show);
+        void GetIconLocation(IntPtr path, int size, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
     }
 }

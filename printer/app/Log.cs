@@ -1,53 +1,26 @@
 using System;
 using System.IO;
-using System.Text;
 
-// A rolling log file. Never writes keys, listen addresses, file names or people's names.
+/// <summary>Helps when something goes wrong in a shop. No keys, no addresses with keys, no names of people or files.</summary>
 static class Log
 {
-    const int MaxBytes = 200 * 1024;
-    static string _path;
-    static readonly object _lock = new object();
+    static readonly string Place = Path.Combine(Setup.Home, "log.txt");
+    static readonly object Lock = new object();
 
-    public static void Init(string folder)
+    public static void Write(string line)
     {
-        _path = Path.Combine(folder, "log.txt");
-    }
-
-    public static void Write(string message)
-    {
-        if (_path == null) return;
-        lock (_lock)
+        lock (Lock)
         {
             try
             {
-                // Keep the last half when the file gets too large.
-                if (File.Exists(_path))
+                if (File.Exists(Place) && new FileInfo(Place).Length > 200000)
                 {
-                    var info = new FileInfo(_path);
-                    if (info.Length > MaxBytes)
-                    {
-                        var all = File.ReadAllBytes(_path);
-                        int half = all.Length / 2;
-                        // Start at the first newline after the halfway point.
-                        while (half < all.Length && all[half] != '\n') half++;
-                        half++;
-                        File.WriteAllBytes(_path, Slice(all, half));
-                    }
+                    File.Delete(Place + ".old");
+                    File.Move(Place, Place + ".old");
                 }
-                var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + message + "\r\n";
-                File.AppendAllText(_path, line, Encoding.UTF8);
+                File.AppendAllText(Place, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + line + Environment.NewLine);
             }
-            catch { /* log failure must never crash the app */ }
+            catch (Exception) { } // a full disk must not stop the printing
         }
-    }
-
-    static byte[] Slice(byte[] src, int from)
-    {
-        int len = src.Length - from;
-        if (len <= 0) return new byte[0];
-        var out_ = new byte[len];
-        Buffer.BlockCopy(src, from, out_, 0, len);
-        return out_;
     }
 }

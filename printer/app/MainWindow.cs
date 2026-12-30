@@ -2,222 +2,141 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 
-// The small window and the icon next to the clock.
-// Closing hides it (the first time a balloon explains where it went).
-// States: accept (waiting for the owner to press Accept in WeDesk),
-//         connected (shop name, status line), refused (401), not connected.
-class MainWindow : Form
+/// <summary>The small window and the icon next to the clock. Closing the window only hides it.</summary>
+sealed class MainWindow : Form
 {
-    // Controls
-    Label _big;         // code or shop name
-    Label _sub;         // description or status line
-    Button _btn1;       // main action
-    Button _btn2;       // secondary (Disconnect, Open WeDesk again)
-    Label _hint;        // small print (type the code on another device)
-    NotifyIcon _tray;
-    bool _hiddenOnce;
-
-    string _shop;
-    string _code;
-    bool _refused;
-
-    public Action OnConnect;       // button: open WeDesk / retry
-    public Action OnDisconnect;    // button: Disconnect (asks first)
+    public event Action Connect, Disconnect, OpenSite, Quit;
+    readonly Label _head = Row(15, FontStyle.Bold), _code = Row(30, FontStyle.Bold), _line = Row(11, FontStyle.Regular), _small = Row(9.5f, FontStyle.Regular);
+    readonly Button _first = Push(), _second = Push();
+    readonly NotifyIcon _tray = new NotifyIcon();
+    Action _onFirst;
+    bool _told;
 
     public MainWindow()
     {
-        Text            = "WeDesk Printer";
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 10);
+        Text = Program.Name;
+        BackColor = SystemColors.Window;
+        ForeColor = SystemColors.WindowText;
         FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox     = false;
-        MinimizeBox     = false;
-        AutoScaleMode   = AutoScaleMode.Dpi;
-        AutoScaleDimensions = new SizeF(96f, 96f);
-        ClientSize      = new Size(440, 380);
-        BackColor       = Color.White;
-        Font            = new Font("Segoe UI", 10f);
-        StartPosition   = FormStartPosition.CenterScreen;
+        MaximizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(460, 340);
+        Icon = new Icon(typeof(MainWindow).Assembly.GetManifestResourceStream("icon.ico"), SystemInformation.IconSize);
+        _code.Font = new Font("Consolas", 30, FontStyle.Bold);
 
-        _big = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, BackColor = Color.White, ForeColor = Color.Black };
-        _sub = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, BackColor = Color.White, ForeColor = Color.FromArgb(80, 80, 80) };
-        _hint = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, BackColor = Color.White, ForeColor = Color.FromArgb(120, 120, 120) };
-        _btn1 = new Button { FlatStyle = FlatStyle.Standard };
-        _btn2 = new Button { FlatStyle = FlatStyle.Standard };
-
-        Layout += (_, __) => Reflow();
-        Controls.AddRange(new Control[] { _big, _sub, _hint, _btn1, _btn2 });
-
-        _btn1.Click += (_, __) => _btn1Tag?.Invoke();
-        _btn2.Click += (_, __) => _btn2Tag?.Invoke();
-
-        BuildTray();
-        FormClosing += OnFormClosing;
-        Shown += (_, __) => { if (!_hiddenOnce) { } }; // force first layout
-    }
-
-    Action _btn1Tag, _btn2Tag;
-
-    void Reflow()
-    {
-        int w = ClientSize.Width, h = ClientSize.Height;
-        _big.SetBounds(20, 30, w - 40, 120);
-        _sub.SetBounds(20, 155, w - 40, 60);
-        _hint.SetBounds(20, 215, w - 40, 40);
-        _btn1.SetBounds(w / 2 - 150, 290, 140, 36);
-        _btn2.SetBounds(w / 2 + 10,  290, 140, 36);
-    }
-
-    // --- Public state setters (safe to call from any thread) ---
-
-    public void ShowAccept(string code)
-    {
-        _code = code;
-        Run(() =>
+        var buttons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.None, WrapContents = false };
+        buttons.Controls.Add(_first);
+        buttons.Controls.Add(_second);
+        var rows = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24, 16, 24, 16), ColumnCount = 1, RowCount = 5 };
+        rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        int[] heights = { 20, 22, 20, 18, 20 };
+        var parts = new Control[] { _head, _code, _line, _small, buttons };
+        for (int i = 0; i < parts.Length; i++)
         {
-            _shop = null; _refused = false;
-            _big.Font = new Font("Courier New", 36f, FontStyle.Bold);
-            _big.Text = FormatCode(code);
-            _sub.Text = "WeDesk has opened in your browser.\r\nCheck that it shows this code, then press Accept.";
-            _hint.Text = "On another device open Settings, Printer in WeDesk and type the code.";
-            _btn1.Text = "&Open WeDesk again";
-            _btn2.Text = "";
-            _btn1Tag = () => OnConnect?.Invoke();
-            _btn2Tag = null;
-            _btn2.Visible = false;
-            _tray.Text = "WeDesk Printer — waiting for Accept";
-            Visible = true;
-        });
-    }
+            rows.RowStyles.Add(new RowStyle(SizeType.Percent, heights[i]));
+            rows.Controls.Add(parts[i], 0, i);
+        }
+        Controls.Add(rows);
+        ResumeLayout(true);
 
-    public void ShowConnected(string shop)
-    {
-        Run(() =>
+        _first.Click += (s, e) => _onFirst?.Invoke();
+        _second.Text = "&Disconnect";
+        _second.Click += (s, e) =>
         {
-            _shop = shop; _refused = false;
-            _big.Font = new Font("Segoe UI", 20f, FontStyle.Bold);
-            _big.Text = shop;
-            _sub.Text = "Connected. You can close this window.\r\nWeDesk Printer stays next to the clock.";
-            _hint.Text = "";
-            SetStatus("Waiting for jobs");
-            _btn1.Text = "&Open WeDesk";
-            _btn2.Text = "Dis&connect";
-            _btn1Tag = () => OnConnect?.Invoke();
-            _btn2Tag = AskDisconnect;
-            _btn2.Visible = true;
-            _tray.Text = "WeDesk Printer — " + shop;
-        });
-    }
-
-    public void SetStatus(string text)
-    {
-        Run(() => { if (_shop != null) _sub.Text = text; });
-    }
-
-    public void ShowRefused()
-    {
-        Run(() =>
-        {
-            _refused = true; _shop = null;
-            _big.Font = new Font("Segoe UI", 14f);
-            _big.Text = "This computer no longer prints for a shop.";
-            _sub.Text = "";
-            _hint.Text = "";
-            _btn1.Text = "&Connect";
-            _btn2.Text = "";
-            _btn1Tag = () => OnConnect?.Invoke();
-            _btn2Tag = null;
-            _btn2.Visible = false;
-            _tray.Text = "WeDesk Printer — not connected";
-            Visible = true;
-        });
-    }
-
-    public void ShowNotConnected()
-    {
-        Run(() =>
-        {
-            _shop = null; _refused = false;
-            _big.Font = new Font("Segoe UI", 14f);
-            _big.Text = "Not connected to a shop.";
-            _sub.Text = "";
-            _hint.Text = "";
-            _btn1.Text = "&Connect";
-            _btn2.Text = "";
-            _btn1Tag = () => OnConnect?.Invoke();
-            _btn2Tag = null;
-            _btn2.Visible = false;
-            _tray.Text = "WeDesk Printer";
-        });
-    }
-
-    // --- Keyboard ---
-
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-    {
-        if (keyData == Keys.Escape) { Hide(); return true; }
-        return base.ProcessCmdKey(ref msg, keyData);
-    }
-
-    // --- Tray ---
-
-    void BuildTray()
-    {
-        _tray = new NotifyIcon { Text = "WeDesk Printer", Visible = true };
-        try { _tray.Icon = Icon.ExtractAssociatedIcon(Setup.Exe); } catch { _tray.Icon = SystemIcons.Application; }
+            if (Ask("Disconnect this computer? WeDesk can then no longer print here.")) Disconnect?.Invoke();
+        };
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Open &WeDesk",   null, (_, __) => OnConnect?.Invoke());
-        menu.Items.Add("&Show window",   null, (_, __) => ShowSelf());
+        menu.Items.Add("&Open " + Program.Name, null, (s, e) => Reveal());
+        menu.Items.Add("Open &WeDesk", null, (s, e) => OpenSite?.Invoke());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("&Quit",          null, (_, __) => { if (ConfirmQuit()) { _tray.Visible = false; Application.Exit(); } });
+        menu.Items.Add("&Quit", null, (s, e) => { if (Ask("Quit WeDesk Printer? Nothing is printed until it is opened again.")) Quit?.Invoke(); });
         _tray.ContextMenuStrip = menu;
-        _tray.DoubleClick += (_, __) => ShowSelf();
+        _tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize);
+        _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Reveal(); };
+        _tray.Visible = true;
     }
 
-    void ShowSelf()
+    public void Display(Status status)
     {
-        Show(); WindowState = FormWindowState.Normal; Activate();
-    }
-
-    void OnFormClosing(object sender, FormClosingEventArgs e)
-    {
-        if (e.CloseReason == CloseReason.UserClosing)
+        _code.Text = status.Code == null ? "" : status.Code.Insert(status.Code.Length / 2, " ");
+        _second.Visible = status.Shop != null;
+        if (status.Shop != null)
         {
-            e.Cancel = true;
-            Hide();
-            if (!_hiddenOnce)
-            {
-                _hiddenOnce = true;
-                _tray.BalloonTipTitle = "WeDesk Printer is still running";
-                _tray.BalloonTipText  = "It stays next to the clock. Click the icon to open the window.";
-                _tray.ShowBalloonTip(4000);
-            }
+            _head.Text = status.Shop == "" ? Program.Name : status.Shop;
+            _line.Text = status.Line;
+            _small.Text = "You can close this window. WeDesk Printer stays next to the clock.";
+            _first.Text = "&Open WeDesk";
+            _onFirst = OpenSite;
         }
+        else if (status.Code != null)
+        {
+            _head.Text = "Accept this computer in WeDesk";
+            _line.Text = status.Line ?? "WeDesk has opened in your browser. Check that it shows this code, then press Accept there.";
+            _small.Text = "On a phone or another computer: open Settings, then Printer, and type the code.";
+            _first.Text = "&Open WeDesk again";
+            _onFirst = OpenSite;
+        }
+        else
+        {
+            _head.Text = "Not connected";
+            _line.Text = status.Line;
+            _small.Text = "";
+            _first.Text = "&Connect";
+            _onFirst = Connect;
+        }
+        string about = Program.Name + ": " + (status.Shop == null ? _head.Text : status.Line);
+        _tray.Text = about.Length < 64 ? about : about.Substring(0, 60) + "..."; // Windows takes 63 letters and not one more
     }
 
-    void AskDisconnect()
+    /// <summary>Opens the window in front of the others.</summary>
+    public void Reveal()
     {
-        if (MessageBox.Show(this,
-            "Disconnect this computer from WeDesk?\r\nIt will stop receiving print jobs.",
-            "WeDesk Printer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-            OnDisconnect?.Invoke();
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
     }
 
-    bool ConfirmQuit()
+    protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        return MessageBox.Show(this,
-            "Quit WeDesk Printer? It will stop printing until you open it again.",
-            "WeDesk Printer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+        base.OnFormClosing(e);
+        if (e.CloseReason != CloseReason.UserClosing) return;
+        e.Cancel = true;
+        Hide();
+        if (_told) return;
+        _told = true;
+        _tray.ShowBalloonTip(5000, Program.Name, "It keeps printing. You find it here, next to the clock.", ToolTipIcon.None);
     }
 
-    static string FormatCode(string code)
+    protected override bool ProcessCmdKey(ref Message message, Keys keys)
     {
-        if (code?.Length == 8) return code.Substring(0, 4) + "  " + code.Substring(4);
-        return code ?? "";
+        if (keys != Keys.Escape) return base.ProcessCmdKey(ref message, keys);
+        Close();
+        return true;
     }
 
-    void Run(Action a)
+    protected override void Dispose(bool disposing)
     {
-        if (InvokeRequired) BeginInvoke(a);
-        else a();
+        if (disposing) _tray.Dispose();
+        base.Dispose(disposing);
+    }
+
+    bool Ask(string question)
+    {
+        return MessageBox.Show(this, question, Program.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+    }
+
+    static Label Row(float size, FontStyle style)
+    {
+        return new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", size, style), UseMnemonic = false };
+    }
+
+    static Button Push()
+    {
+        return new Button { AutoSize = true, MinimumSize = new Size(140, 38), Margin = new Padding(6), BackColor = SystemColors.Control, ForeColor = SystemColors.ControlText };
     }
 }

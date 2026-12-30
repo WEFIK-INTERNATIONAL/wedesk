@@ -3,46 +3,31 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
-// Stores the site URL and the key on disk, encrypted for the current Windows user.
-// If the file cannot be read, the program behaves as if it has never connected.
+/// <summary>The site and our key to it, encrypted by Windows so that only this Windows user can read them.</summary>
 static class Memory
 {
-    const string FileName = "memory.dat";
-    static string _path;
+    static readonly string Place = Path.Combine(Setup.Home, "connection.dat");
 
-    public static void Init(string folder)
+    /// <summary>Both null when it was never connected, or when the file belongs to somebody else.</summary>
+    public static void Load(out string site, out string key)
     {
-        _path = Path.Combine(folder, FileName);
-    }
-
-    public static (string site, string key) Load()
-    {
+        site = key = null;
         try
         {
-            var cipher = File.ReadAllBytes(_path);
-            var plain = ProtectedData.Unprotect(cipher, null, DataProtectionScope.CurrentUser);
-            var text = Encoding.UTF8.GetString(plain);
-            var parts = text.Split('\n');
-            if (parts.Length >= 2) return (parts[0].Trim(), parts[1].Trim());
+            var parts = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Place), null, DataProtectionScope.CurrentUser)).Split('\n');
+            if (parts.Length == 2) { site = parts[0]; key = parts[1]; }
         }
-        catch { /* unreadable = not connected */ }
-        return (null, null);
+        catch (Exception) { }
     }
 
     public static void Save(string site, string key)
     {
-        try
-        {
-            var text = site + "\n" + key;
-            var plain = Encoding.UTF8.GetBytes(text);
-            var cipher = ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser);
-            File.WriteAllBytes(_path, cipher);
-        }
-        catch (Exception ex) { Log.Write("memory save: " + ex.Message); }
+        File.WriteAllBytes(Place, ProtectedData.Protect(Encoding.UTF8.GetBytes(site + "\n" + key), null, DataProtectionScope.CurrentUser));
     }
 
     public static void Clear()
     {
-        try { File.Delete(_path); } catch { }
+        try { File.Delete(Place); }
+        catch (Exception e) { Log.Write("forget: " + e.Message); }
     }
 }
