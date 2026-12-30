@@ -21,7 +21,9 @@
     <!-- May ask to be left out of battery saving -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- largeHeap: some printers want the back of a sheet from the bottom up. In colour with 600 dots per inch that is 100 MB -->
     <application
+        android:largeHeap="true"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
