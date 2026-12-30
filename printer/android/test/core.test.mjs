@@ -19,7 +19,7 @@ const sample = (name) => readFileSync(path.join(here, "../../test/samples", name
 let site, shop, jet, laser, desk, said;
 function start(...more) {
   said = [];
-  desk = spawn("java", ["-cp", [path.join(tmp, "classes"), process.env.CLASSPATH].filter(Boolean).join(":"), `-Djava.library.path=${path.join(here, "../build/host")}`, ...more, "in.wefik.wedesk.printer.Desk", site.base, memory, `Pretend jet=${jet.address}`, `Pretend laser=${laser.address}`], { stdio: ["pipe", "pipe", "inherit"] });
+  desk = spawn("java", ["-cp", [path.join(tmp, "classes"), process.env.CLASSPATH].filter(Boolean).join(":"), `-Djava.library.path=${path.join(here, "../build/host")}`, ...more, "in.wefik.wedesk.printer.Desk", site.base, memory, `Pretend jet=${jet.address}`, `Pretend laser=${laser.address}`, "Nowhere=ipp://127.0.0.1:99999/ipp/print"], { stdio: ["pipe", "pipe", "inherit"] });
   let rest = "";
   desk.stdout.on("data", (d) => { const lines = (rest + d).split("\n"); rest = lines.pop(); said.push(...lines.map((l) => JSON.parse(l))); });
 }

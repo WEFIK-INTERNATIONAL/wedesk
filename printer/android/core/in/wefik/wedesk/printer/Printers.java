@@ -76,7 +76,7 @@ final class Printers {
                     keep(found.getKey(), NetPrinter.ask(address));
                     news = true;
                     break;
-                } catch (IOException e) {
+                } catch (IOException | RuntimeException e) { // also an address that is none
                     // It announces itself but does not answer. Perhaps the next time
                 }
             }
@@ -93,7 +93,7 @@ final class Printers {
                 NetPrinter p = NetPrinter.ask(address);
                 keep(p.name.isEmpty() ? host : p.name, p);
                 return true;
-            } catch (IOException | IllegalArgumentException e) {
+            } catch (IOException | RuntimeException e) {
                 // The next one
             }
         }

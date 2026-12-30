@@ -58,11 +58,14 @@ public final class PrintService extends Service implements Screen {
     };
     /** Many small printers open a Wi-Fi of their own that leads nowhere else. The internet then comes over the mobile network. */
     private final ConnectivityManager.NetworkCallback near = new ConnectivityManager.NetworkCallback() {
+        private Network last;
+
         @Override public void onAvailable(Network n) {
+            last = n;
             Ipp.way = url -> n.openConnection(url, Proxy.NO_PROXY);
             finder.lookAgain();
         }
-        @Override public void onLost(Network n) { Ipp.way = url -> url.openConnection(Proxy.NO_PROXY); }
+        @Override public void onLost(Network n) { if (n.equals(last)) Ipp.way = url -> url.openConnection(Proxy.NO_PROXY); } // the next one can come first
     };
 
     @Override public void onCreate() {
