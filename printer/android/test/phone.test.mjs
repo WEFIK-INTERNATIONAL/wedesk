@@ -45,8 +45,8 @@ async function find(words, exactly = false) {
 const tap = async (words, exactly) => { const n = await find(words, exactly); shell(`input tap ${n.x} ${n.y}`); };
 const front = () => shell(`am start -n ${APP}/.MainActivity`);
 const log = (...more) => adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "DEBUG:F", "ActivityManager:W", ...more, "*:S").toString().slice(-8000);
-/** As Android does it when it needs the memory. The first way is for a shell that is root. */
-const end = () => shell(`p=$(pidof ${APP}); kill -9 $p 2>/dev/null || run-as ${APP} kill -9 $p`);
+/** As Android does it when it needs the memory, and perhaps already has done. The first way is for a shell that is root. */
+const end = () => shell(`p=$(pidof ${APP}); [ -z "$p" ] || kill -9 $p 2>/dev/null || run-as ${APP} kill -9 $p`);
 const ready = (job, seconds = 60) => until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; }, seconds);
 const near = (got, want, by = 4) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${got} instead of ${want}`);
 
@@ -57,6 +57,7 @@ before(async () => {
   site = await open(4222);
   shop = await makeShop();
   jet = await pretend(4231);
+  if (api < 33) adb("root"), adb("wait-for-device"); // there a shell may not end an app, nor call out names in the network
   adb("install", "-r", path.join(here, "../build/WeDesk-Printer.apk"));
   if (api >= 33) shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
   if (api >= 33) shell("echo '_ --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome"); // no welcome
@@ -110,7 +111,6 @@ then("finds a printer that calls out its name, also when another one has gone, a
   execFileSync("javac", ["--release", "17", "-encoding", "UTF-8", "-cp", android, "-d", dir, path.join(here, "Neighbour.java")]);
   execFileSync(path.join(tools, "d8"), ["--min-api", "26", "--lib", android, "--output", dir, ...readdirSync(dir).map((f) => path.join(dir, f))]);
   adb("push", path.join(dir, "classes.dex"), "/data/local/tmp/neighbour.dex");
-  if (api < 33) adb("root"), adb("wait-for-device"); // there a shell may not call out names
   const neighbour = spawn("adb", ["shell", "CLASSPATH=/data/local/tmp/neighbour.dex app_process / Neighbour 'Pretend neighbour' 6310 10.0.2.2 4232 Gone"], { stdio: ["ignore", "inherit", "inherit"] });
   try {
     await until("the printer", async () => { const { printers } = await computers.getComputer(shop.id); return printers.some((p) => p.name === "Pretend neighbour") || printers; }, 60);
