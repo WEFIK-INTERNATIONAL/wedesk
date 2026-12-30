@@ -23,7 +23,8 @@ import javax.net.ssl.X509TrustManager;
 
 /** The language that every printer in a network speaks (RFC 8010 and 8011), as much of it as printing needs. */
 final class Ipp {
-    static final int PRINT_JOB = 0x0002, CANCEL_JOB = 0x0008, GET_JOB = 0x0009, GET_PRINTER = 0x000B;
+    static final int PRINT_JOB = 0x0002, CREATE_JOB = 0x0005, SEND_DOCUMENT = 0x0006, CANCEL_JOB = 0x0008, GET_JOB = 0x0009, GET_PRINTER = 0x000B;
+    static final int NOT_FOUND = 0x0406, NOT_ACCEPTING = 0x0506, BUSY = 0x0507;
     private static final int INTEGER = 0x21, BOOLEAN = 0x22, ENUM = 0x23, RESOLUTION = 0x32, RANGE = 0x33, NAME = 0x42, KEYWORD = 0x44, URI = 0x45, CHARSET = 0x47, LANGUAGE = 0x48, MIME = 0x49;
     private static final int COLLECTION = 0x34, END_COLLECTION = 0x37, MEMBER = 0x4A;
 
@@ -51,15 +52,7 @@ final class Ipp {
         Question mime(String name, String value) { return add(MIME, name, value); }
         Question keyword(String name, String... values) { return add(KEYWORD, name, values); }
         Question integer(String name, int value) { return raw(INTEGER, name, number(value)); }
-        Question choice(String name, int value) { return raw(ENUM, name, number(value)); }
-
-        Question resolution(String name, int x, int y) {
-            byte[] v = new byte[9];
-            System.arraycopy(number(x), 0, v, 0, 4);
-            System.arraycopy(number(y), 0, v, 4, 4);
-            v[8] = 3; // dots per inch
-            return raw(RESOLUTION, name, v);
-        }
+        Question yes(String name) { return raw(BOOLEAN, name, new byte[] {1}); }
 
         Question job() {
             bytes.write(0x02);
@@ -120,6 +113,8 @@ final class Ipp {
         List<Object> all(String name) { return values.getOrDefault(name, Collections.emptyList()); }
         boolean has(String name, Object value) { return all(name).contains(value); }
         String text(String name) { return all(name).isEmpty() ? "" : String.valueOf(all(name).get(0)); }
+        /** Printers do not have to say what they can do. Then we hope for the best. */
+        boolean may(String name, Object value) { return all(name).isEmpty() || has(name, value); }
 
         int number(String name, int otherwise) {
             List<Object> found = all(name);
@@ -168,13 +163,22 @@ final class Ipp {
     }
 
     /** The document that follows a question, written while it is being drawn. */
-    interface Body { void write(OutputStream to) throws IOException; }
+    interface Body {
+        void write(OutputStream to) throws IOException;
+        /** disconnect() on this line, from any thread, ends a write that is waiting for the printer. */
+        void through(HttpURLConnection line);
+    }
 
-    /** address: ipp://192.168.1.20:631/ipp/print, or ipps://... for a printer that insists on it. */
+    /** How to reach the printer. On a phone that is the Wi-Fi, even when the internet comes from somewhere else. */
+    interface Way { java.net.URLConnection open(URL url) throws IOException; }
+    static volatile Way way = url -> url.openConnection(java.net.Proxy.NO_PROXY);
+
+    /** address: ipp://192.168.1.20:631/ipp/print, or ipps://... for a printer that insists on it. seconds: 0 is for ever. */
     static Answer ask(String address, byte[] question, Body document, int seconds) throws IOException {
         URL url = new URL(address.replaceFirst("^ipp", "http")); // ipps becomes https
-        HttpURLConnection c = (HttpURLConnection) url.openConnection(java.net.Proxy.NO_PROXY);
+        HttpURLConnection c = (HttpURLConnection) way.open(url);
         if (c instanceof HttpsURLConnection) trustPrinter((HttpsURLConnection) c);
+        if (document != null) document.through(c);
         try {
             c.setConnectTimeout(5000);
             c.setReadTimeout(seconds * 1000);

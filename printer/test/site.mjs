@@ -31,7 +31,7 @@ export async function open(port) {
         const input = valid.hello.parse(await body(req));
         const { key, code } = await computers.introduce(input);
         site.hellos.push({ ...input, code });
-        return send(200, { key, code, page: `${site.base}/connect/${code}` });
+        return send(200, { key, code, page: `http://${req.headers.host}/connect/${code}` });
       }
       if (pathname === "/realtime/v1/api/broadcast") {
         for (const { topic, event, payload } of (await body(req)).messages) for (const [socket, name] of site.listeners) if (name === `realtime:${topic}`) socket.send(JSON.stringify({ topic: name, event: "broadcast", payload: { event, payload, type: "broadcast" }, ref: null }));
@@ -50,6 +50,7 @@ export async function open(port) {
         const ask = valid.ask.parse(await body(req));
         const answer = await printing.work(from.computer, from.shop, ask);
         if (site.version) answer.version = site.version;
+        if (answer.listen) answer.listen.url = answer.listen.url.replace("127.0.0.1", req.headers.host.split(":")[0]); // a pretend phone knows us under another address
         site.asks.push({ at: Date.now(), ask, answer });
         if (site.lose && answer.work) { site.lose = false; return req.socket.destroy(); }
         return send(200, answer);

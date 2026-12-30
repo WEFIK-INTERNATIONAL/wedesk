@@ -13,7 +13,7 @@ sealed class Helper : IDisposable
 {
     const int Patience = 120000;
     readonly Sheet _paper;
-    readonly IntPtr _cage;
+    IntPtr _cage;
     readonly Process _process;
     readonly BinaryReader _from;
     readonly Timer _patience;
@@ -76,7 +76,9 @@ sealed class Helper : IDisposable
         _cancel.Dispose();
         _patience?.Dispose();
         if (_process != null) { Kill(); _process.Dispose(); }
-        CloseHandle(_cage);
+        // Only once: Windows may have given the same number to something else by then.
+        if (_cage != IntPtr.Zero) CloseHandle(_cage);
+        _cage = IntPtr.Zero;
     }
 
     static IntPtr Cage()
@@ -85,7 +87,7 @@ sealed class Helper : IDisposable
         var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
         limits.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
         limits.ActiveProcessLimit = 1;
-        limits.ProcessMemoryLimit = new UIntPtr(1500u * 1024 * 1024);
+        limits.ProcessMemoryLimit = new UIntPtr(1500u * 1024u * 1024u);
         if (!SetInformationJobObject(cage, JobObjectExtendedLimitInformation, ref limits, Marshal.SizeOf(limits))) throw new Win32Exception();
         return cage;
     }

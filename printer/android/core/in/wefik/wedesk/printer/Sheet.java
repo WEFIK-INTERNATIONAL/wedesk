@@ -16,7 +16,7 @@ final class Sheet {
 
     /** An upright A4 page. The margins are in hundredths of a millimetre, the way printers say them. */
     static Sheet a4(int dpi, int left, int top, int right, int bottom) {
-        int width = Math.round(210 * dpi / 25.4f), height = Math.round(297 * dpi / 25.4f);
+        int width = 21000 * dpi / 2540, height = 29700 * dpi / 2540; // never a dot more than the paper has
         int l = up(left, dpi), t = up(top, dpi);
         return new Sheet(dpi, width, height, l, t, width - l - up(right, dpi), height - t - up(bottom, dpi));
     }

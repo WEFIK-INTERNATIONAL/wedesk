@@ -1,0 +1,84 @@
+# Builds the two programs that print (printer/) and tries them out: on Windows with pretend printers, on pretend Android
+# phones with a printer in the network. The finished ones are kept with the run. printer/README.md says how they get into public/.
+name: Printing programs
+on:
+  push:
+    paths: ["printer/**", "src/lib/print*.ts", "src/lib/computers.ts", ".github/workflows/printer.yml"]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "printer-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  windows:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: ./printer/build.ps1
+        shell: pwsh
+      - run: node --test printer/test/draw.test.mjs
+      - run: node --test printer/test/shop.test.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: printer-${{ matrix.os }}
+          path: |
+            printer/build/app/WeDesk Printer.exe
+            printer/build/pictures
+          retention-days: 7
+
+  android-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: sudo apt-get update -q && sudo apt-get install -yq cups-ipp-utils
+      - run: ./printer/android/jni/build.sh host
+      - run: node --test printer/android/test/core.test.mjs
+
+  android-phone:
+    strategy: { fail-fast: false, matrix: { include: [{ api: 26, image: "default" }, { api: 35, image: "google_apis" }] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env: { ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk-bundle }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ./printer/android/jni/build.sh x86_64
+      - run: ./printer/android/build.sh --debuggable
+      - name: Start a pretend phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sdk=$ANDROID_HOME/cmdline-tools/latest/bin
+          image="system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64"
+          yes | $sdk/sdkmanager --install emulator platform-tools "$image" > /dev/null
+          echo no | $sdk/avdmanager create avd -n phone -k "$image" -d pixel_5
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 400 bash -c 'adb wait-for-device; until [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
+      - run: node --test printer/android/test/phone.test.mjs
+        env: { REBOOT: "1" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "android-${{ matrix.api }}", path: printer/android/build/pictures, retention-days: 7 }
+
+  # The app without a signature. printer/README.md says how it gets one.
+  android-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ./printer/android/jni/build.sh arm64-v8a armeabi-v7a
+      - run: ./printer/android/build.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: android-app, path: printer/android/build/app/aligned.apk, retention-days: 7 }

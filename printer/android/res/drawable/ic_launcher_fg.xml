@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Foreground for the adaptive icon: bold W mark in dark ink (#17181c).
+    The safe zone is the central 72x72 dp (from 18 to 90 in a 108x108 viewbox).
+    The W is drawn from public/icon-512.png: rounded bold letterform with ticket notches implied.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bold W centred in the safe zone -->
+    <path
+        android:fillColor="#17181c"
+        android:pathData="
+            M22,36 L33,36 L43,67 L54,43 L65,67 L75,36 L86,36
+            L71,76 L63,76 L54,55 L45,76 L37,76 Z" />
+</vector>

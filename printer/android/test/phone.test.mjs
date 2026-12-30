@@ -1,0 +1,171 @@
+// The whole app on a pretend phone: needs adb with one running emulator, and ../build.sh --debuggable with build/lib/x86_64.
+// The phone reaches this computer as 10.0.2.2. Pictures of its screen are kept in ../build/pictures.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { box, letter, pdf } from "../../test/pdf.mjs";
+import { computers, makeShop, open, printing, send, state, until, wait, wake } from "../../test/site.mjs";
+import { pretend } from "./printer.mjs";
+
+const here = import.meta.dirname;
+const APP = "in.wefik.wedesk.printer";
+const pictures = path.join(here, "../build/pictures");
+mkdirSync(pictures, { recursive: true });
+const adb = (...args) => execFileSync("adb", args, { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
+const shell = (line) => adb("shell", line).toString().trim();
+const api = Number(shell("getprop ro.build.version.sdk"));
+const picture = (name) => writeFileSync(path.join(pictures, `android-${api}-${name}.png`), adb("exec-out", "screencap", "-p"));
+const sample = (name) => readFileSync(path.join(here, "../../test/samples", name));
+
+/** What is on the screen: [{ kind, text, x, y }]. */
+function seen() {
+  shell("uiautomator dump /sdcard/seen.xml");
+  return [...shell("cat /sdcard/seen.xml").matchAll(/<node [^>]*?text="([^"]*)"[^>]*?class="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
+    .map(([, text, kind, about, l, t, r, b]) => ({ kind, text: (text || about).replaceAll("&amp;", "&").replaceAll("&#10;", "\n"), x: (+l + +r) >> 1, y: (+t + +b) >> 1 }));
+}
+const [width, height] = /(\d+)x(\d+)/.exec(shell("wm size")).slice(1).map(Number);
+const roll = (up) => shell(`input swipe ${width / 2} ${height * (up ? 0.7 : 0.3)} ${width / 2} ${height * (up ? 0.3 : 0.7)} 200`);
+async function find(words, exactly = false) {
+  let hit;
+  let tries = 0;
+  await until(`"${words}" on the screen`, () => {
+    const all = seen();
+    const same = (text) => (exactly ? text === words.toLowerCase() : text.startsWith(words.toLowerCase()));
+    hit = all.find((n) => same(n.text.toLowerCase()) && n.y < height * 0.93);
+    if (hit) return true;
+    if (++tries > 2) roll(tries % 12 < 7);
+    return all.map((n) => n.text).filter(Boolean);
+  }, 60);
+  return hit;
+}
+const tap = async (words, exactly) => { const n = await find(words, exactly); shell(`input tap ${n.x} ${n.y}`); };
+const front = () => shell(`am start -n ${APP}/.MainActivity`);
+const ready = (job, seconds = 60) => until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; }, seconds);
+const near = (got, want, by = 4) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${got} instead of ${want}`);
+
+let site, shop, jet;
+before(async () => {
+  site = await open(4222);
+  shop = await makeShop();
+  jet = await pretend(4231);
+  adb("install", "-r", path.join(here, "../build/WeDesk-Printer.apk"));
+  if (api >= 33) shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
+  shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; svc power stayon true; input keyevent 82");
+});
+after(async () => {
+  console.log(adb("logcat", "-d", "-t", "300", "AndroidRuntime:E", "DEBUG:F", "ActivityManager:W", "*:S").toString().slice(-6000));
+  for (const s of [site, jet]) s?.close();
+  setTimeout(() => process.exit(), 3000).unref();
+});
+
+test("connects to a shop", async () => {
+  shell(`am start -n ${APP}/.MainActivity --es site ${site.base.replace("127.0.0.1", "10.0.2.2")}`);
+  await find("Print from this phone");
+  picture("1-off");
+  await tap("Connect to my shop");
+  await until("hello", () => site.hellos.length === 1, 60);
+  await until("the browser with the page to accept it", () => site.opened.includes(`/connect/${site.hellos[0].code}`) || site.opened, 20).catch((e) => console.log(e.message));
+  front();
+  await find(`${site.hellos[0].code.slice(0, 4)} ${site.hellos[0].code.slice(4)}`);
+  picture("2-accept");
+  console.log(`it calls itself "${site.hellos[0].name}"`);
+  assert.ok(await computers.acceptComputer(shop.id, site.hellos[0].code));
+  await find("Test shop");
+  await until("the wake-up line", () => site.asks.at(-1).ask.listening || "not listening");
+  await tap("Add a printer by its address");
+  await find("Address of the printer");
+  const field = seen().find((n) => n.kind.endsWith("EditText"));
+  shell(`input tap ${field.x} ${field.y}; input text 10.0.2.2:4231`);
+  picture("3-address");
+  await tap("Add", true);
+  await until("the printer", async () => (await computers.getComputer(shop.id)).printers.some((p) => p.name === "Pretend jet" && p.color && p.duplex) || (await computers.getComputer(shop.id)).printers);
+  await computers.saveComputer(shop.id, { bw: "Pretend jet", color: "Pretend jet" });
+  await find("Pretend jet");
+  picture("4-on");
+  roll(true);
+  picture("5-on-below");
+});
+
+test("prints a PDF with a form, both sides, twice", async () => {
+  const field = "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (FILLED IN) /DA (/Helv 24 Tf 0 g) /Rect [100 500 400 540] /F 4 >>";
+  const file = pdf([{ extra: "/Annots [5 0 R]" }, { draw: box(100, 600, 200, 100) }, { draw: letter(3) }], { catalog: "/AcroForm << /Fields [5 0 R] /NeedAppearances true /DR << /Font << /Helv 3 0 R >> >> /DA (/Helv 24 Tf 0 g) >>", more: [field] });
+  const job = await send(shop, [{ bytes: file, pages: 3, duplex: true, copies: 2 }]);
+  const pressed = Date.now();
+  await job.press();
+  await ready(job);
+  console.log(`from the press to "ready": ${Date.now() - pressed} ms`);
+  const { pages } = jet.jobs.at(-1);
+  assert.deepEqual(pages.map((p) => p.box[2] < 0), [false, false, false, true, false, false, false, true]);
+  const s = 2380 / 595, top = (3507 - 842 * s) / 2;
+  near(pages[1].box, [50 + 100 * s, top + 142 * s, 50 + 300 * s, top + 242 * s]);
+  assert.ok(pages[0].box[2] - pages[0].box[0] > 400, "the words in the field");
+});
+
+test("prints photos the way they were taken, and says what it cannot print", async () => {
+  const photo = await send(shop, [{ bytes: sample("turned.jpg"), type: "jpg", color: true }]);
+  await photo.press();
+  await ready(photo);
+  const [page] = jet.jobs.at(-1).pages;
+  const [l, t, r, b] = page.box;
+  assert.ok(Math.abs((b - t) / (r - l) - 1.5) < 0.02 && l >= 92 && t >= 92, `${page.box}`);
+  const corner = page.dot(r - 30, t + 30);
+  assert.ok(corner[0] > 150 && corner[1] < 80, `the red corner is at the top right, not ${corner}`);
+  const locked = await send(shop, [{ bytes: sample("locked.pdf") }]);
+  const bad = await send(shop, [{ bytes: Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(900, 7)]) }]);
+  const good = await send(shop, [{ bytes: sample("clear.png"), type: "png" }]);
+  for (const job of [locked, bad, good]) await job.press();
+  await ready(good);
+  assert.deepEqual([(await state(shop, locked)).files, (await state(shop, bad)).files], [["failed locked"], ["failed broken"]]);
+});
+
+test("tells what is wrong with the printer", async () => {
+  jet.reasons = ["media-empty-error"];
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+  await job.press();
+  await until("paper", async () => { const s = await state(shop, job); return s.files[0] === "printing paper" || s; });
+  roll(false);
+  await find("Out of paper");
+  picture("6-paper");
+  jet.reasons = [];
+  await ready(job);
+});
+
+test("prints with the screen off and the phone asleep", async () => {
+  shell("svc power stayon false; dumpsys battery unplug; input keyevent 223");
+  shell("dumpsys deviceidle force-idle");
+  console.log("asleep:", shell("dumpsys deviceidle get deep"));
+  await wait(5000);
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+  const pressed = Date.now();
+  await job.press();
+  await ready(job, 90).catch((e) => console.log("not left out of battery saving:", e.message));
+  shell(`dumpsys deviceidle whitelist +${APP}`); // what the button in the app asks for
+  const next = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+  await next.press();
+  await ready(next, 90);
+  console.log(`asleep, from the press to "ready": ${Date.now() - pressed} ms for both`);
+  shell("dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent 224; input keyevent 82");
+});
+
+test("goes on by itself after the phone was switched off", { skip: !process.env.REBOOT }, async () => {
+  adb("reboot");
+  await wait(5000);
+  adb("wait-for-device");
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+  await job.press();
+  await ready(job, 240);
+  assert.equal(site.hellos.length, 1, "it is still connected");
+  await until("the phone is awake", () => shell("getprop sys.boot_completed") === "1" || "starting", 120);
+});
+
+test("disconnects", async () => {
+  front();
+  await tap("Disconnect this phone");
+  await tap("Disconnect", true);
+  await until("goodbye", () => site.goodbyes === 1 || site.goodbyes);
+  await find("Print from this phone");
+  assert.equal(await computers.getComputer(shop.id), null);
+  assert.equal(shell(`dumpsys activity services ${APP} | grep -c isForeground=true || true`), "0");
+});

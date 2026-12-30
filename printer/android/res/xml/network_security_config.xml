@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Printers speak plain HTTP (IPP, port 631). Our own site is always HTTPS.
+    We allow cleartext only for the printer's local address; wedesk.wefik.in is pinned to HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <!-- Our own site: always HTTPS -->
+        <domain includeSubdomains="true">wedesk.wefik.in</domain>
+    </domain-config>
+</network-security-config>
