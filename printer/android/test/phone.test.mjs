@@ -194,6 +194,18 @@ test("prints with the screen off and the phone asleep", async () => {
   shell("dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent 224; input keyevent 82");
 });
 
+test("goes on by itself after Android has ended it for want of memory", async () => {
+  shell("input keyevent 3"); // home, so that nobody looks at it
+  await wait(2000);
+  const before = shell(`pidof ${APP}`);
+  shell(`run-as ${APP} kill -9 ${before}`);
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+  await job.press();
+  await ready(job, 120);
+  assert.notEqual(shell(`pidof ${APP}`), before);
+  assert.equal(site.hellos.length, 1, "it is still connected");
+});
+
 test("goes on by itself after the phone was switched off", { skip: !process.env.REBOOT }, async () => {
   adb("reboot");
   await wait(5000);
