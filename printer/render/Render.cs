@@ -24,7 +24,7 @@ static unsafe class Render
             // Everything that is loaded from the disk is loaded before the rights are given up.
             Pdfium.FPDF_InitLibrary();
             using (var warm = new Bitmap(2, 2))
-            using (var g = Graphics.FromImage(warm)) g.DrawImage(warm, 0, 0);
+            using (var g = Graphics.FromImage(warm)) g.Clear(Color.White);
             if (!LowRights.Take()) Console.Error.WriteLine("could not give up its rights");
 
             var order = Order.Read(new BinaryReader(new BufferedStream(Console.OpenStandardInput(), 1 << 20)));
@@ -168,7 +168,7 @@ static unsafe class Render
         using (var image = Image.FromStream(new MemoryStream(order.File), false, false))
         {
             const int ORIENTATION = 0x0112;
-            int held = image.PropertyIdList.Contains(ORIENTATION) ? image.GetPropertyItem(ORIENTATION).Value.Take(2).DefaultIfEmpty().Max() : 1; // two bytes, whichever comes first
+            int held = image.PropertyIdList.Contains(ORIENTATION) ? (int)image.GetPropertyItem(ORIENTATION).Value.Take(2).DefaultIfEmpty().Max() : 1; // two bytes, whichever comes first
             var corners = Held[held >= 1 && held <= 8 ? held - 1 : 0];
             bool sideways = corners[0] == corners[2]; // its upper edge goes down instead of across
             // 8 mm to the edge of the sheet, and never larger than on a screen, where it has 96 dots for each inch.

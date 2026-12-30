@@ -38,6 +38,7 @@ async function printed(name, color = false) {
   return result.pages.map(around);
 }
 const clear = (name) => rmSync(out(name), { force: true });
+const picture = (name) => shell(`Add-Type -AssemblyName System.Drawing, System.Windows.Forms; $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width, $r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save('${pictures}\\${name}.png')`);
 
 let site, shop;
 before(async () => {
@@ -61,7 +62,7 @@ test("installs, asks to be accepted, and shows its printers", async () => {
   assert.ok(existsSync(installed));
   assert.match(shell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run').'WeDesk Printer'`), /^".*WeDesk Printer\.exe"/);
   await wait(1500);
-  shell(`Add-Type -AssemblyName System.Drawing, System.Windows.Forms; $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width, $r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save('${pictures}\\window-accept.png')`);
+  picture("window-accept");
   await until("the browser with the page to accept it", () => site.opened.includes(`/connect/${hello.code}`) || site.opened, 60).catch((e) => console.log(e.message));
   assert.ok(await computers.acceptComputer(shop.id, hello.code));
   await computers.saveComputer(shop.id, { bw: LASER, color: COLOUR });
@@ -71,6 +72,7 @@ test("installs, asks to be accepted, and shows its printers", async () => {
   start();
   await wait(3000);
   assert.equal(running(), 1, "opening it again only shows its window");
+  picture("window-connected");
   assert.equal(site.hellos.length, 1);
 });
 
