@@ -37,7 +37,12 @@ static class Program
         using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEvent))
         {
             if (!first && has("/update")) first = Wait(only); // for the older version to end
-            if (!first) { show.Set(); return; }
+            if (!first)
+            {
+                AllowSetForegroundWindow(-1); // or the window of the running one only blinks in the task bar
+                show.Set();
+                return;
+            }
             quit.Reset();
             if (has("/update")) Setup.Updated();
             // A printer driver runs inside this program and can take it down. Windows then starts it again.
@@ -83,4 +88,6 @@ static class Program
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern int RegisterApplicationRestart(string arguments, int flags);
+    [DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int process);
 }

@@ -52,6 +52,7 @@ static class Spooler
         public bool Over; // printed, or no longer there
         public bool Deleted; // somebody took it out of the queue
         public bool First; // nothing of anybody else comes before it
+        public bool Started; // its pages are on their way to the printer
         public string Trouble; // why no paper is coming, one of the notes in src/lib/printer.ts
         public string Progress; // changes as long as something moves
     }
@@ -62,6 +63,8 @@ static class Spooler
         if (!OpenPrinter(printer, out handle, IntPtr.Zero)) return new Look { Trouble = "offline" };
         try
         {
+            PRINTER_INFO_2 at;
+            Read(handle, out at);
             JOB_INFO_1 info;
             int size;
             GetJob(handle, job, 1, IntPtr.Zero, 0, out size);
@@ -70,19 +73,18 @@ static class Spooler
             try
             {
                 if (!GetJob(handle, job, 1, buffer, size, out size))
-                    return Marshal.GetLastWin32Error() == ERROR_INVALID_PARAMETER ? new Look { Over = true } : new Look { Trouble = "attention" };
+                    return Marshal.GetLastWin32Error() == ERROR_INVALID_PARAMETER ? new Look { Over = true, Trouble = WhatIsWrong(0, at.Status, at.Attributes) } : new Look { Trouble = "attention" };
                 info = (JOB_INFO_1)Marshal.PtrToStructure(buffer, typeof(JOB_INFO_1));
             }
             finally { Marshal.FreeHGlobal(buffer); }
 
-            PRINTER_INFO_2 at;
-            Read(handle, out at);
             bool printed = (info.Status & (JOB_STATUS_PRINTED | JOB_STATUS_COMPLETE)) != 0;
             return new Look
             {
                 Over = printed,
                 Deleted = !printed && (info.Status & (JOB_STATUS_DELETING | JOB_STATUS_DELETED)) != 0,
                 First = info.Position <= 1,
+                Started = (info.Status & JOB_STATUS_PRINTING) != 0,
                 Trouble = WhatIsWrong(info.Status, at.Status, at.Attributes),
                 Progress = info.Status + " " + info.Position + " " + info.TotalPages + " " + info.PagesPrinted + ";",
             };
@@ -194,7 +196,7 @@ static class Spooler
     const ushort DC_DUPLEX = 7, DC_COPIES = 18, DC_COLLATE = 22, DC_COLORDEVICE = 32;
     const uint JOB_CONTROL_DELETE = 5;
     const int ERROR_INVALID_PARAMETER = 87;
-    const uint JOB_STATUS_PAUSED = 0x1, JOB_STATUS_ERROR = 0x2, JOB_STATUS_DELETING = 0x4, JOB_STATUS_OFFLINE = 0x20, JOB_STATUS_PAPEROUT = 0x40,
+    const uint JOB_STATUS_PAUSED = 0x1, JOB_STATUS_ERROR = 0x2, JOB_STATUS_DELETING = 0x4, JOB_STATUS_PRINTING = 0x10, JOB_STATUS_OFFLINE = 0x20, JOB_STATUS_PAPEROUT = 0x40,
         JOB_STATUS_PRINTED = 0x80, JOB_STATUS_DELETED = 0x100, JOB_STATUS_BLOCKED_DEVQ = 0x200, JOB_STATUS_USER_INTERVENTION = 0x400, JOB_STATUS_COMPLETE = 0x1000;
     const uint PRINTER_STATUS_PAUSED = 0x1, PRINTER_STATUS_ERROR = 0x2, PRINTER_STATUS_PAPER_JAM = 0x8, PRINTER_STATUS_PAPER_OUT = 0x10,
         PRINTER_STATUS_PAPER_PROBLEM = 0x40, PRINTER_STATUS_OFFLINE = 0x80, PRINTER_STATUS_OUTPUT_BIN_FULL = 0x800, PRINTER_STATUS_NOT_AVAILABLE = 0x1000,
@@ -227,6 +229,7 @@ sealed class Followed
     readonly string _printer;
     readonly List<int> _jobs;
     string _progress;
+    bool _started;
     DateTime _well = DateTime.UtcNow, _moved = DateTime.UtcNow, _deleted;
     volatile string _end;
 
@@ -256,7 +259,9 @@ sealed class Followed
         foreach (int job in _jobs.ToArray())
         {
             var look = Spooler.At(_printer, job);
-            if (look.Deleted) Stop("stopped"); // by hand, in Windows' own window
+            _started |= look.Started;
+            // By hand, in Windows' own window. Also when it is gone although the printer stood still all the time.
+            if (look.Deleted || look.Over && !_started && Trouble != null && look.Trouble != null) Stop("stopped");
             if (look.Over) { _jobs.Remove(job); continue; }
             if (_end != null && !look.Deleted) Spooler.Delete(_printer, job);
             trouble = trouble ?? look.Trouble;

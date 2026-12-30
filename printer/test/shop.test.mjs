@@ -2,10 +2,10 @@
 // It installs the program for the Windows user who runs it and removes it at the end. Runs after printer/build.ps1.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { a4, around, draw } from "./draw.mjs";
+import { a4, around, draw, png } from "./draw.mjs";
 import { box, letter, pdf } from "./pdf.mjs";
 import { computers, makeShop, open, printing, send, state, until, wait, wake } from "./site.mjs";
 
@@ -28,17 +28,22 @@ const start = (...args) => spawn(existsSync(installed) ? installed : exe, args, 
 const LASER = "Pretend laser";
 const COLOUR = "Pretend colour";
 const out = (name) => path.join(paper, `${name}.pdf`);
-/** Reads what a pretend printer has printed: its pages, drawn again by render.exe. */
-async function printed(name, color = false) {
-  await until(`paper from ${name}`, () => (existsSync(out(name)) && statSync(out(name)).size > 500 && inQueue(name) === 0) || "nothing yet");
+/** Reads what a pretend printer has printed: its pages, drawn again by render.exe. keep: also as a picture with this name. */
+async function printed(name, color = false, keep = "", left = 0) {
+  await until(`paper from ${name}`, () => (existsSync(out(name)) && statSync(out(name)).size > 500 && inQueue(name) === left) || "nothing yet");
   await wait(300);
   const sheet = a4(150, 150, 0);
   const result = await draw(path.join(build, "parts/render.exe"), { file: readFileSync(out(name)), sheet, color });
   assert.equal(result.code, 0, `${name}: ${result.error}`);
+  if (keep) writeFileSync(path.join(pictures, `${keep}.png`), png(result.pages[0], sheet, 1));
   return result.pages.map(around);
 }
 const clear = (name) => rmSync(out(name), { force: true });
-const picture = (name) => shell(`Add-Type -AssemblyName System.Drawing, System.Windows.Forms; $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width, $r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save('${pictures}\\${name}.png')`);
+/** Of the program's window, whatever lies on top of it. */
+const picture = (name) => shell(`Add-Type -AssemblyName System.Drawing;
+  Add-Type -Namespace Look -Name User -MemberDefinition '[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint how); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect r); public struct Rect { public int L, T, R, B; }';
+  $w = @(Get-Process 'WeDesk Printer' | Where-Object { $_.MainWindowHandle -ne 0 })[0].MainWindowHandle; $r = New-Object Look.User+Rect; [Look.User]::GetWindowRect($w, [ref] $r) | Out-Null;
+  $b = New-Object Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [Look.User]::PrintWindow($w, $dc, 2) | Out-Null; $g.ReleaseHdc($dc); $b.Save('${pictures}\\${name}.png')`);
 
 let site, shop;
 before(async () => {
@@ -164,16 +169,40 @@ test("work that is lost on its way comes again", async () => {
   assert.equal(site.lose, false);
 });
 
+/** The newest job in the queue of the pretend laser: Suspend, Resume or Remove. */
+const newest = (what) => shell(`Get-PrintJob -PrinterName '${LASER}' | Sort-Object Id | Select-Object -Last 1 | ${what}-PrintJob`);
+
 test("slip and test page", async () => {
   await computers.saveComputer(shop.id, { slip: true });
+  pause(LASER);
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
   await job.press();
+  await until("slip and file in the queue", () => inQueue(LASER) === 2 || inQueue(LASER));
+  clear(LASER);
+  newest("Suspend"); // so that the slip stays in the printer's tray for a look
+  pause(LASER, "Resume");
+  const [slip] = await printed(LASER, false, "paper-slip", 1);
+  assert.ok(slip[2] - slip[0] > 800, `the number is large: ${slip}`);
+  newest("Resume");
   await until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; });
+
   await printing.printTest(shop.id, "color");
   await wake.wakeShop(shop.id);
   await until("the test page", async () => { const { test } = await computers.getComputer(shop.id); return test.state === "done" || test; });
-  assert.equal((await printed(COLOUR, true)).length, 1);
+  assert.equal((await printed(COLOUR, true, "paper-test")).length, 1);
+});
+
+test("what somebody takes out of Windows' own print queue is not called printed", async () => {
+  pause(LASER);
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+  await job.press();
+  await until("slip and file in the queue", () => inQueue(LASER) === 2 || inQueue(LASER));
+  await until("a note", async () => { const s = await state(shop, job); return /^printing \w+/.test(s.files[0]) || s; });
+  newest("Remove");
+  await until("stopped", async () => { const s = await state(shop, job); return s.files[0] === "failed stopped" || s; });
+  await until("the slip is gone too", () => inQueue(LASER) === 0 || inQueue(LASER));
   await computers.saveComputer(shop.id, { slip: false });
+  pause(LASER, "Resume");
 });
 
 test("a computer that is switched off in the middle does not print again by itself", async () => {
