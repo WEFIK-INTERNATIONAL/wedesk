@@ -153,6 +153,13 @@ test("a printer that only takes a locked line, with a certificate of its own", a
   p.close();
 });
 
+test("a Wi-Fi that leads nowhere is no obstacle when the printer can be reached another way", async () => {
+  tell("nowhere"); // stays like this, so the other tests have to manage too
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+  await job.press();
+  await ready(job);
+});
+
 test("photos follow the phone, forms and stamps are there, and only the pages asked for", async () => {
   const photo = await send(shop, [{ bytes: sample("clear.png"), type: "png", color: true }]);
   await photo.press();

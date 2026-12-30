@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The app without Android, on any computer: java ...Desk SITE FILE [NAME=ADDRESS]... FILE is what it remembers. It prints what
- * the screen would show and listens to: connect, disconnect, awake, add ADDRESS, remove NAME, found NAME=ADDRESS.
+ * the screen would show and listens to: connect, disconnect, awake, nowhere, add ADDRESS, remove NAME, found NAME=ADDRESS.
  */
 final class Desk {
     public static void main(String[] args) throws Exception {
@@ -54,6 +54,7 @@ final class Desk {
                 case "awake": worker.awake(); break;
                 case "add": say("added", worker.add(w[1])); break;
                 case "remove": worker.remove(w[1]); break;
+                case "nowhere": Ipp.way = url -> new java.net.URL(url.getProtocol(), "127.0.0.1", 9, url.getFile()).openConnection(java.net.Proxy.NO_PROXY); break; // a Wi-Fi without any printer
                 case "found": found.put(w[1].split("=", 2)[0], w[1].split("=", 2)[1]); break;
                 default: say("unknown", line);
             }

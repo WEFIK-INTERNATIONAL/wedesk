@@ -171,24 +171,22 @@ final class Ipp {
 
     /** How to reach the printer. On a phone that is the Wi-Fi, even when the internet comes from somewhere else. */
     interface Way { java.net.URLConnection open(URL url) throws IOException; }
-    static volatile Way way = url -> url.openConnection(java.net.Proxy.NO_PROXY);
+    static final Way USUAL = url -> url.openConnection(java.net.Proxy.NO_PROXY);
+    static volatile Way way = USUAL;
 
     /** address: ipp://192.168.1.20:631/ipp/print, or ipps://... for a printer that insists on it. seconds: 0 is for ever. */
     static Answer ask(String address, byte[] question, Body document, int seconds) throws IOException {
         URL url = new URL(address.replaceFirst("^ipp", "http")); // ipps becomes https
-        HttpURLConnection c = (HttpURLConnection) way.open(url);
-        if (c instanceof HttpsURLConnection) trustPrinter((HttpsURLConnection) c);
-        if (document != null) document.through(c);
+        Way first = way;
+        HttpURLConnection c = line(first, url, question, document, seconds);
         try {
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(seconds * 1000);
-            c.setRequestMethod("POST");
-            c.setRequestProperty("Content-Type", "application/ipp");
-            c.setRequestProperty("Accept", "application/ipp");
-            c.setUseCaches(false);
-            c.setDoOutput(true);
-            if (document == null) c.setFixedLengthStreamingMode(question.length);
-            else c.setChunkedStreamingMode(16 * 1024); // the size is not known before the last page is drawn
+            c.connect();
+        } catch (IOException e) {
+            // The Wi-Fi leads nowhere, or a VPN forbids it. The way that everything else takes may still do.
+            if (first == USUAL) throw e;
+            c = line(USUAL, url, question, document, seconds);
+        }
+        try {
             try (OutputStream out = c.getOutputStream()) {
                 out.write(question);
                 if (document != null) document.write(out);
@@ -200,6 +198,22 @@ final class Ipp {
         } finally {
             c.disconnect();
         }
+    }
+
+    private static HttpURLConnection line(Way by, URL url, byte[] question, Body document, int seconds) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) by.open(url);
+        if (c instanceof HttpsURLConnection) trustPrinter((HttpsURLConnection) c);
+        c.setConnectTimeout(5000);
+        c.setReadTimeout(seconds * 1000);
+        c.setRequestMethod("POST");
+        c.setRequestProperty("Content-Type", "application/ipp");
+        c.setRequestProperty("Accept", "application/ipp");
+        c.setUseCaches(false);
+        c.setDoOutput(true);
+        if (document == null) c.setFixedLengthStreamingMode(question.length);
+        else c.setChunkedStreamingMode(16 * 1024); // the size is not known before the last page is drawn
+        if (document != null) document.through(c);
+        return c;
     }
 
     /** Printers sign their own certificates, so there is nothing to check them against. This is for printers only. */
