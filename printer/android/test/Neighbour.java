@@ -19,7 +19,11 @@ import java.util.Collections;
  * First it calls out the name of a printer that has gone: "Gone" never says where it is.
  */
 public final class Neighbour {
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
+        try { live(args); } catch (Throwable t) { t.printStackTrace(System.out); } // Android would only write it into its log
+    }
+
+    private static void live(String[] args) throws Exception {
         Looper.prepareMainLooper();
         Object system = Class.forName("android.app.ActivityThread").getMethod("systemMain").invoke(null);
         NsdManager nsd = ((Context) system.getClass().getMethod("getSystemContext").invoke(system)).getSystemService(NsdManager.class);

@@ -43,6 +43,7 @@ async function find(words, exactly = false) {
 }
 const tap = async (words, exactly) => { const n = await find(words, exactly); shell(`input tap ${n.x} ${n.y}`); };
 const front = () => shell(`am start -n ${APP}/.MainActivity`);
+const log = (...more) => adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "DEBUG:F", "ActivityManager:W", ...more, "*:S").toString().slice(-8000);
 const ready = (job, seconds = 60) => until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; }, seconds);
 const near = (got, want, by = 4) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${got} instead of ${want}`);
 
@@ -57,7 +58,7 @@ before(async () => {
   shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; svc power stayon true; input keyevent 82");
 });
 after(async () => {
-  console.log(adb("logcat", "-d", "-t", "300", "AndroidRuntime:E", "DEBUG:F", "ActivityManager:W", "*:S").toString().slice(-6000));
+  console.log(log());
   for (const s of [site, jet]) s?.close();
   setTimeout(() => process.exit(), 3000).unref();
 });
@@ -111,6 +112,9 @@ test("finds a printer that calls out its name, also when another one has gone, a
     await ready(job);
     assert.equal(near.jobs.length, 1);
     picture("7-two");
+  } catch (e) {
+    console.log(`it was asked ${near.asked} times\n${log("NsdService:V", "System.out:V")}`);
+    throw e;
   } finally {
     await computers.saveComputer(shop.id, { bw: "Pretend jet" });
     neighbour.kill();
