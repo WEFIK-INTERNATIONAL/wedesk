@@ -1,13 +1,14 @@
 // The whole app on a pretend phone: needs adb with one running emulator, and ../build.sh --debuggable with build/lib/x86_64.
 // The phone reaches this computer as 10.0.2.2. Pictures of its screen are kept in ../build/pictures.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { box, letter, pdf } from "../../test/pdf.mjs";
 import { computers, makeShop, open, printing, send, state, until, wait, wake } from "../../test/site.mjs";
-import { pretend } from "./printer.mjs";
+import { certificate, pretend } from "./printer.mjs";
 
 const here = import.meta.dirname;
 const APP = "in.wefik.wedesk.printer";
@@ -52,6 +53,7 @@ before(async () => {
   jet = await pretend(4231);
   adb("install", "-r", path.join(here, "../build/WeDesk-Printer.apk"));
   if (api >= 33) shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
+  if (api >= 33) shell("echo '_ --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome"); // no welcome
   shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; svc power stayon true; input keyevent 82");
 });
 after(async () => {
@@ -66,7 +68,8 @@ test("connects to a shop", async () => {
   picture("1-off");
   await tap("Connect to my shop");
   await until("hello", () => site.hellos.length === 1, 60);
-  await until("the browser with the page to accept it", () => site.opened.includes(`/connect/${site.hellos[0].code}`) || site.opened, 20).catch((e) => console.log(e.message));
+  await until("the browser with the page to accept it", () => site.opened.includes(`/connect/${site.hellos[0].code}`) || site.opened, 30).catch((e) => console.log(e.message));
+  picture("2-browser");
   front();
   await find(`${site.hellos[0].code.slice(0, 4)} ${site.hellos[0].code.slice(4)}`);
   picture("2-accept");
@@ -86,6 +89,33 @@ test("connects to a shop", async () => {
   picture("4-on");
   roll(true);
   picture("5-on-below");
+});
+
+test("finds a printer that calls out its name, also when another one has gone, and prints on it", async () => {
+  const near = await pretend(4232, { name: "Pretend neighbour", safe: certificate() });
+  const [dir, sdk] = [mkdtempSync(path.join(tmpdir(), "wedesk-near-")), process.env.ANDROID_HOME];
+  const [android, tools] = [path.join(sdk, "platforms/android-36/android.jar"), path.join(sdk, "build-tools", readdirSync(path.join(sdk, "build-tools")).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1))];
+  execFileSync("javac", ["--release", "17", "-encoding", "UTF-8", "-cp", android, "-d", dir, path.join(here, "Neighbour.java")]);
+  execFileSync(path.join(tools, "d8"), ["--min-api", "26", "--lib", android, "--output", dir, ...readdirSync(dir).map((f) => path.join(dir, f))]);
+  adb("push", path.join(dir, "classes.dex"), "/data/local/tmp/neighbour.dex");
+  const neighbour = spawn("adb", ["shell", "CLASSPATH=/data/local/tmp/neighbour.dex app_process / Neighbour 'Pretend neighbour' 6310 10.0.2.2 4232"], { stdio: ["ignore", "inherit", "inherit"] });
+  try {
+    await wait(8000);
+    shell("input keyevent 3"); // home
+    await wait(1000);
+    front(); // whoever opens the app is looking for something
+    await until("the printer", async () => { const { printers } = await computers.getComputer(shop.id); return printers.some((p) => p.name === "Pretend neighbour") || printers; }, 60);
+    await computers.saveComputer(shop.id, { bw: "Pretend neighbour" });
+    const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+    await job.press();
+    await ready(job);
+    assert.equal(near.jobs.length, 1);
+    picture("7-two");
+  } finally {
+    await computers.saveComputer(shop.id, { bw: "Pretend jet" });
+    neighbour.kill();
+    near.close();
+  }
 });
 
 test("prints a PDF with a form, both sides, twice", async () => {
@@ -134,7 +164,7 @@ test("tells what is wrong with the printer", async () => {
 
 test("prints with the screen off and the phone asleep", async () => {
   shell("svc power stayon false; dumpsys battery unplug; input keyevent 223");
-  shell("dumpsys deviceidle force-idle");
+  console.log(shell("dumpsys deviceidle enable; dumpsys deviceidle force-idle"));
   console.log("asleep:", shell("dumpsys deviceidle get deep"));
   await wait(5000);
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);

@@ -467,6 +467,7 @@ final class Worker {
     private void find() {
         while (running) {
             if (printers.look()) wake();
+            if (printers.all().isEmpty()) finder.lookAgain(); // somebody is waiting for the first one
             try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
         }
     }

@@ -8,7 +8,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { box, letter, pdf, text } from "../../test/pdf.mjs";
 import { computers, makeShop, open, printing, send, state, until, wait, wake } from "../../test/site.mjs";
-import { pages, pretend } from "./printer.mjs";
+import { certificate, pages, pretend } from "./printer.mjs";
 
 const here = import.meta.dirname;
 const tmp = mkdtempSync(path.join(tmpdir(), "wedesk-phone-"));
@@ -137,6 +137,20 @@ test("every way of turning the back of a sheet", async () => {
     p.close();
   }
   await computers.saveComputer(shop.id, { bw: "Pretend jet" });
+});
+
+test("a printer that only takes a locked line, with a certificate of its own", async () => {
+  const p = await pretend(4245, { name: "Pretend safe", safe: certificate() });
+  tell("found Pretend safe=ipp://127.0.0.1:4245/ipp/print");
+  await until("the printer", async () => (await computers.getComputer(shop.id)).printers.some((x) => x.name === "Pretend safe") || "not yet");
+  await computers.saveComputer(shop.id, { bw: "Pretend safe" });
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }, { draw: letter(2) }]), pages: 2 }]);
+  await job.press();
+  await ready(job);
+  assert.equal(p.jobs.at(-1).pages.length, 2);
+  await computers.saveComputer(shop.id, { bw: "Pretend jet" });
+  tell("remove Pretend safe");
+  p.close();
 });
 
 test("photos follow the phone, forms and stamps are there, and only the pages asked for", async () => {

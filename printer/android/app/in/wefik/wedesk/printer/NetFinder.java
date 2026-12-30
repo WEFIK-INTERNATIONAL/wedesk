@@ -12,27 +12,33 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Finds printers by what they call out in the Wi-Fi (mDNS), as computers do. Everything here happens on the main thread. */
 final class NetFinder implements Finder {
-    private static final long LOOK = 30_000, REST = 10 * 60_000;
+    private static final long LOOK = 30_000, REST = 10 * 60_000, PATIENCE = 10_000;
 
+    private final Context context;
     private final NsdManager nsd;
+    private NsdManager asker;
     private final WifiManager.MulticastLock ears; // or some phones do not hear the printers
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, String> found = new ConcurrentHashMap<>();
     private final List<NsdManager.DiscoveryListener> open = new ArrayList<>();
     private final Queue<NsdServiceInfo> names = new ArrayDeque<>();
+    private final Set<String> asked = new HashSet<>(); // and not answered yet
     private final Runnable look = this::look, rest = this::rest;
-    private boolean asking;
+    private NsdManager.ResolveListener asking;
     private volatile boolean over;
 
     NetFinder(Context context) {
-        nsd = context.getSystemService(NsdManager.class);
+        this.context = context;
+        nsd = asker = context.getSystemService(NsdManager.class);
         ears = context.getApplicationContext().getSystemService(WifiManager.class).createMulticastLock("wedesk:find");
         ears.setReferenceCounted(false);
         main.post(look);
@@ -89,21 +95,35 @@ final class NetFinder implements Finder {
         if (!over) main.postDelayed(look, REST);
     }
 
-    /** Android asks for one address at a time. */
+    /**
+     * Android asks for one address at a time. A printer that is switched off can still be in its list of names. It never answers,
+     * and nobody may ask for another one before it does, except through a new manager. When it is switched on, it answers after all.
+     */
     @SuppressWarnings("deprecation") // the new way exists from Android 14 on, and the old one still works there
     private void ask() {
-        NsdServiceInfo next = asking ? null : names.poll();
+        if (over || asking != null) return;
+        NsdServiceInfo next = names.poll();
+        while (next != null && asked.contains(next.getServiceName() + next.getServiceType())) next = names.poll();
         if (next == null) return;
-        asking = true;
-        nsd.resolveService(next, new NsdManager.ResolveListener() {
-            @Override public void onServiceResolved(NsdServiceInfo info) { main.post(() -> known(info)); }
-            @Override public void onResolveFailed(NsdServiceInfo info, int code) { main.post(() -> known(null)); }
-        });
+        String who = next.getServiceName() + next.getServiceType();
+        asked.add(who);
+        NsdManager.ResolveListener mine = asking = new NsdManager.ResolveListener() {
+            @Override public void onServiceResolved(NsdServiceInfo info) { main.post(() -> known(this, who, info)); }
+            @Override public void onResolveFailed(NsdServiceInfo info, int code) { main.post(() -> known(this, who, null)); }
+        };
+        asker.resolveService(next, mine);
+        main.postDelayed(() -> {
+            if (asking != mine) return;
+            asking = null;
+            asker = context.createConfigurationContext(context.getResources().getConfiguration()).getSystemService(NsdManager.class);
+            ask();
+        }, PATIENCE);
     }
 
     @SuppressWarnings("deprecation")
-    private void known(NsdServiceInfo info) {
-        asking = false;
+    private void known(NsdManager.ResolveListener from, String who, NsdServiceInfo info) {
+        asked.remove(who);
+        if (asking == from) asking = null;
         InetAddress host = info == null ? null : info.getHost();
         if (info != null && Build.VERSION.SDK_INT >= 34) for (InetAddress each : info.getHostAddresses()) if (host == null || each instanceof Inet4Address) host = each;
         if (host != null) {

@@ -1,6 +1,11 @@
 // A pretend printer in the network: speaks IPP, reads PWG Raster and URF, and can run out of paper, be busy or be switched off.
-import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createServer as createSafeServer } from "node:https";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 const u16 = (v) => Buffer.from([v >> 8, v & 255]);
 const i32 = (...n) => { const b = Buffer.alloc(4 * n.length); n.forEach((v, i) => b.writeInt32BE(v, i * 4)); return b; };
@@ -73,7 +78,15 @@ export function pages(b) {
   return list;
 }
 
-export async function pretend(port, { name = "Pretend jet", urf = false, color = true, duplex = true, back = "normal", creates = true, dpi = [300], margins = [0, 423], more = {}, speed = 100, queue = 1 } = {}) {
+/** What a printer signs for itself: for `safe` below. */
+export function certificate() {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "wedesk-printer-")), "own.p12");
+  execFileSync("keytool", ["-genkeypair", "-keystore", file, "-storetype", "PKCS12", "-storepass", "password", "-alias", "own", "-keyalg", "RSA", "-keysize", "2048", "-validity", "30", "-dname", "CN=printer"], { stdio: "ignore" });
+  return { pfx: readFileSync(file), passphrase: "password" };
+}
+
+/** safe: it only takes locked lines (https), with this certificate. */
+export async function pretend(port, { name = "Pretend jet", urf = false, color = true, duplex = true, back = "normal", creates = true, dpi = [300], margins = [0, 423], more = {}, speed = 100, queue = 1, safe } = {}) {
   const p = { jobs: [], reasons: [], off: false, mute: false, asked: 0, speed, address: `ipp://127.0.0.1:${port}/ipp/print` };
   const active = () => p.jobs.filter((j) => j.state < 7);
   const stuck = () => p.reasons.some((r) => !/-(report|warning)$/.test(r));
@@ -100,7 +113,7 @@ export async function pretend(port, { name = "Pretend jet", urf = false, color =
       if (job.state < 7) job.state = 9;
     })();
   };
-  const server = createServer(async (req, res) => {
+  const answer = async (req, res) => {
     if (p.off) return req.socket.destroy();
     let start = Buffer.alloc(0), q = null;
     const it = req[Symbol.asyncIterator]();
@@ -126,7 +139,8 @@ export async function pretend(port, { name = "Pretend jet", urf = false, color =
     if (q.operation === 8) { if (job.state < 7) job.state = 7; return say(reply(0, 1)); }
     if (q.operation === 9) return say(reply(0, 2, { "job-id": job.id, "job-state": stuck() && job.state === 5 ? 6 : job.state, "job-impressions-completed": job.printed ?? 0 }));
     say(reply(0x0501, 1));
-  });
+  };
+  const server = safe ? createSafeServer(safe, answer) : createServer(answer);
   server.on("clientError", (_, socket) => socket.destroy());
   await new Promise((r) => server.listen(port, "127.0.0.1", r));
   p.close = () => { server.closeAllConnections(); server.close(); };
