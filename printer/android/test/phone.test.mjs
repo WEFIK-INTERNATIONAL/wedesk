@@ -48,7 +48,9 @@ const log = (...more) => adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "D
 const ready = (job, seconds = 60) => until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; }, seconds);
 const near = (got, want, by = 4) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${got} instead of ${want}`);
 
-let site, shop, jet;
+let site, shop, jet, connected = false;
+/** A test that makes no sense on a phone that never connected. */
+const then = (name, work, options = {}) => test(name, options, (t) => (connected ? work(t) : t.skip("it never connected")));
 before(async () => {
   site = await open(4222);
   shop = await makeShop();
@@ -94,9 +96,10 @@ test("connects to a shop", async () => {
   picture("4-on");
   roll(true);
   picture("5-on-below");
+  connected = true;
 });
 
-test("finds a printer that calls out its name, also when another one has gone, and prints on it", async () => {
+then("finds a printer that calls out its name, also when another one has gone, and prints on it", async () => {
   const near = await pretend(4232, { name: "Pretend neighbour", safe: certificate() });
   const [dir, sdk] = [mkdtempSync(path.join(tmpdir(), "wedesk-near-")), process.env.ANDROID_HOME];
   const [android, tools] = [path.join(sdk, "platforms/android-36/android.jar"), path.join(sdk, "build-tools", readdirSync(path.join(sdk, "build-tools")).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1))];
@@ -124,7 +127,7 @@ test("finds a printer that calls out its name, also when another one has gone, a
   }
 });
 
-test("prints a PDF with a form, both sides, twice", async () => {
+then("prints a PDF with a form, both sides, twice", async () => {
   const field = "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (FILLED IN) /DA (/Helv 24 Tf 0 g) /Rect [100 500 400 540] /F 4 >>";
   const file = pdf([{ extra: "/Annots [5 0 R]" }, { draw: box(100, 600, 200, 100) }, { draw: letter(3) }], { catalog: "/AcroForm << /Fields [5 0 R] /NeedAppearances true /DR << /Font << /Helv 3 0 R >> >> /DA (/Helv 24 Tf 0 g) >>", more: [field] });
   const job = await send(shop, [{ bytes: file, pages: 3, duplex: true, copies: 2 }]);
@@ -139,7 +142,7 @@ test("prints a PDF with a form, both sides, twice", async () => {
   assert.ok(pages[0].box[2] - pages[0].box[0] > 400, "the words in the field");
 });
 
-test("prints photos the way they were taken, and says what it cannot print", async () => {
+then("prints photos the way they were taken, and says what it cannot print", async () => {
   const photo = await send(shop, [{ bytes: sample("turned.jpg"), type: "jpg", color: true }]);
   await photo.press();
   await ready(photo);
@@ -156,7 +159,7 @@ test("prints photos the way they were taken, and says what it cannot print", asy
   assert.deepEqual([(await state(shop, locked)).files, (await state(shop, bad)).files], [["failed locked"], ["failed broken"]]);
 });
 
-test("a sheet with the number comes before each job when the shop wants it", async () => {
+then("a sheet with the number comes before each job when the shop wants it", async () => {
   await computers.saveComputer(shop.id, { slip: true });
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }, { draw: letter(2) }]), pages: 2 }]);
   await job.press();
@@ -166,7 +169,7 @@ test("a sheet with the number comes before each job when the shop wants it", asy
   assert.ok(tall.length === 3 && tall[0] < 1200 && tall[1] > 2000 && tall[2] > 2000, `${tall}`);
 });
 
-test("tells what is wrong with the printer", async () => {
+then("tells what is wrong with the printer", async () => {
   jet.reasons = ["media-empty-error"];
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
   await job.press();
@@ -178,7 +181,7 @@ test("tells what is wrong with the printer", async () => {
   await ready(job);
 });
 
-test("prints with the screen off and the phone asleep", async () => {
+then("prints with the screen off and the phone asleep", async () => {
   shell("svc power stayon false; dumpsys battery unplug; input keyevent 223");
   console.log(shell("dumpsys deviceidle enable; dumpsys deviceidle force-idle"));
   console.log("asleep:", shell("dumpsys deviceidle get deep"));
@@ -195,7 +198,7 @@ test("prints with the screen off and the phone asleep", async () => {
   shell("dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent 224; input keyevent 82");
 });
 
-test("goes on by itself after Android has ended it for want of memory", async () => {
+then("goes on by itself after Android has ended it for want of memory", async () => {
   shell("input keyevent 3"); // home, so that nobody looks at it
   await wait(2000);
   const before = shell(`pidof ${APP}`);
@@ -207,7 +210,7 @@ test("goes on by itself after Android has ended it for want of memory", async ()
   assert.equal(site.hellos.length, 1, "it is still connected");
 });
 
-test("goes on by itself after the phone was switched off", { skip: !process.env.REBOOT }, async () => {
+then("goes on by itself after the phone was switched off", async () => {
   adb("reboot");
   await wait(5000);
   adb("wait-for-device");
@@ -216,9 +219,9 @@ test("goes on by itself after the phone was switched off", { skip: !process.env.
   await ready(job, 240);
   assert.equal(site.hellos.length, 1, "it is still connected");
   await until("the phone is awake", () => shell("getprop sys.boot_completed") === "1" || "starting", 120);
-});
+}, { skip: !process.env.REBOOT });
 
-test("disconnects", async () => {
+then("disconnects", async () => {
   if (api >= 33) shell(`pm revoke ${APP} android.permission.POST_NOTIFICATIONS`); // which also ends the app
   front();
   if (api >= 33) await find("Allow notifications");
