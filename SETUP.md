@@ -69,7 +69,7 @@ The file `vercel.json` does the rest at every deployment, so there is nothing to
 - It deletes expired files every 30 minutes. You can watch it under **Observability, Schedules**.
 - The same job keeps Supabase awake. Supabase pauses a free project that gets fewer than a few requests a day for a week, and this one asks 48 times a day.
 
-As a backup, GitHub asks the site every 3 hours (`.github/workflows/awake.yml`). When the site has a problem, GitHub emails the account that last changed that timetable. GitHub switches such jobs off after 60 days without any change in the repository. Then open **Actions, Keep Supabase awake** there and press **Enable workflow**.
+As a backup, GitHub asks the site too (`.github/workflows/awake.yml`). It is set to every hour, but GitHub leaves out some runs. When the site has a problem, GitHub emails the account that last changed that timetable. GitHub switches such jobs off after 60 days without any change in the repository. Then open **Actions, Keep Supabase awake** there and press **Enable workflow**.
 
 ## 4. Is it working?
 
