@@ -137,7 +137,7 @@ Printing with one press, on an Android phone with a Wi-Fi printer:
 - [ ] Do the same tests as above. Do one of them half an hour after the phone's screen went dark. If nothing happens then, the app says which switch this phone needs.
 - [ ] Restart the phone and press Print on another device.
 
-Sending, opening and deleting files was tested on a real Supabase project on 28 December 2026, together with the database. The printing programs were tested on real Windows and on emulated Android phones, with pretend printers. Real phones and real printers were not.
+Sending, opening and deleting files was tested on a real Supabase project on 28 December 2026, together with the database. The printing programs were tested on real Windows and on emulated phones with Android 8, 11, 15 and 16, with pretend printers. Real phones and real printers were not.
 
 ## Looking after it
 
