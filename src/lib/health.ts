@@ -1,6 +1,7 @@
 import { getDb, shops } from "./db/index.ts";
 import { settingsProblem } from "./env.ts";
 import { storage } from "./storage.ts";
+import { wakeProblem } from "./wake.ts";
 
 /** Everything an error says, down to its root cause. For the log and for choosing the advice below. */
 export function reason(e: unknown): string {
@@ -42,6 +43,7 @@ export async function problems(): Promise<string[]> {
   const found = await Promise.all([
     check("Database", async () => (await getDb()).select({ id: shops.id }).from(shops).limit(1), databaseProblem),
     check("Storage", async () => storage().reach(), storageProblem),
+    wakeProblem().then((problem) => (problem ? [problem] : [])),
   ]);
   return found.flat();
 }

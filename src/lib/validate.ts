@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { cleanName } from "./files.ts";
 import { MAX_COPIES, MAX_FILE_BYTES, MAX_FILES, MAX_NOTE } from "./limits.ts";
 import { BOARDS, type Board } from "./look.ts";
 import { parseMoney } from "./price.ts";
+import { PRINT_NOTES } from "./printer.ts";
 
 // Every value that comes from outside passes through here, for customers and shops alike.
 
@@ -148,3 +150,26 @@ export const printRequest = z.object({
 });
 
 export const serviceRequest = z.object({ name: line(60), phone, note: line(MAX_NOTE) });
+
+// ---------------------------------------------------------------- the program on the shop's computer
+
+const version = z.string().regex(/^\d{1,4}(\.\d{1,4}){2,3}$/);
+// Windows needs a printer's name back exactly as it gave it, so it is checked and never tidied.
+const printers = z.array(z.object({ name: z.string().max(260).regex(/^[^\u0000-\u001f]+$/), color: z.boolean(), duplex: z.boolean() })).max(50);
+
+export const hello = z.object({ name: z.string().trim().min(1).max(80).transform(cleanName), version, printers });
+export const ask = z.object({
+  version,
+  printers: printers.optional(),
+  fresh: z.boolean().optional(),
+  listening: z.boolean(),
+  ready: z.boolean(),
+  reports: z
+    .array(z.object({ file: z.union([id, z.literal("test")]), state: z.enum(["printing", "done", "failed"]), note: z.enum(PRINT_NOTES).nullable(), pages: z.int().positive().max(99_999).optional() }))
+    .max(100),
+});
+/** The code on the computer's screen, however somebody types it. */
+export const computerCode = z
+  .string()
+  .transform((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+  .pipe(z.string().regex(/^[A-HJKMNP-Z2-9]{8}$/));

@@ -12,7 +12,7 @@ const SESSION_MS = 30 * DAY;
 const RESET_MS = 60 * 60 * 1000;
 
 export const randomToken = () => randomBytes(24).toString("base64url");
-const digest = (token: string) => createHash("sha256").update(token).digest("hex");
+export const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

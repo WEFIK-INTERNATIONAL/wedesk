@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { ZodError } from "zod";
 import { cleanup } from "./cleanup.ts";
+import { readComputer } from "./computers.ts";
 import { AppError, type ErrorCode } from "./errors.ts";
 import { allow, caller } from "./ratelimit.ts";
 import { findShop } from "./shops.ts";
@@ -23,6 +24,12 @@ export async function shopOr404(slug: string) {
   const shop = await findShop(slug);
   if (!shop) throw new AppError("not_found", 404);
   return shop;
+}
+
+/** The shop's computer that sent this, by the key it was given. null when that key is no longer good. */
+export async function askingComputer(req: { headers: Headers }) {
+  const key = /^Bearer ([\w-]{20,64})$/.exec(req.headers.get("authorization") ?? "")?.[1];
+  return key ? readComputer(key) : null;
 }
 
 /**

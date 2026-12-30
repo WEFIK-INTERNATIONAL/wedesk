@@ -361,6 +361,7 @@ function view(job: Job, list: FileRow[]) {
         duplex: f.duplex,
         copies: f.copies,
         range: f.range,
+        print: f.printState && { state: f.printState, note: f.printNote, at: f.printAt!.toISOString() },
         gone: !readable(f, job),
       })),
   };

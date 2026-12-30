@@ -18,6 +18,7 @@ import {
 import type { Hours } from "../hours.ts";
 import type { FileType } from "../limits.ts";
 import { NO_RATES, type Rates } from "../price.ts";
+import { PRINT_STATES, type Printer, type PrintNote, type PrintState } from "../printer.ts";
 import { STATUSES } from "../status.ts";
 
 // Row level security is switched on for every table and no policy is ever added. Hosts such as
@@ -90,6 +91,28 @@ export const logos = pgTable("logos", {
   type: text().notNull(),
   bytes: bytea().notNull(),
 }).enableRLS();
+
+/**
+ * The computer a shop's printers are connected to. It runs the program from printer/ and asks for work with its own key.
+ * One for each shop. Until the owner accepts it, `shopId` is empty and it can do nothing.
+ */
+export const computers = pgTable("computers", {
+  id: uuid().primaryKey().defaultRandom(),
+  shopId: uuid().unique().references(() => shops.id, { onDelete: "cascade" }),
+  key: text().notNull().unique(), // SHA-256 of its key, so a leaked table prints nothing
+  code: text().unique(), // on its screen, for the owner to compare. Gone once it is accepted
+  name: text().notNull(),
+  version: text().notNull(),
+  printers: jsonb().$type<Printer[]>().notNull().default([]),
+  bw: text(), // names of the chosen printers
+  color: text(),
+  auto: boolean().notNull().default(false),
+  slip: boolean().notNull().default(false),
+  test: jsonb().$type<TestPage>(),
+  createdAt: createdAt(),
+  seenAt: createdAt(),
+}).enableRLS();
+export type TestPage = { which: "bw" | "color"; state: PrintState; note: PrintNote | null; at: string };
 
 export const services = pgTable(
   "services",
@@ -170,6 +193,9 @@ export const files = pgTable(
     duplex: boolean().notNull().default(false),
     copies: integer().notNull().default(1),
     range: text(),
+    printState: text({ enum: PRINT_STATES }), // null until it was first sent to the shop's computer
+    printNote: text().$type<PrintNote>(),
+    printAt: at(), // the press of the button. The same moment for all files of one press
     createdAt: createdAt(),
     removeAt: at(), // asked to go: unreadable from now on
     deletedAt: at(), // really gone from storage
@@ -182,6 +208,7 @@ export const files = pgTable(
     foreignKey({ columns: [t.shopId, t.jobId], foreignColumns: [jobs.shopId, jobs.id] }).onDelete("cascade"),
     index().on(t.jobId),
     index("files_live").on(t.shopId).where(sql`deleted_at is null`),
+    index("files_print").on(t.shopId).where(sql`print_state in ('waiting', 'printing', 'stopping')`),
     check("files_size", sql`${t.size} > 0`),
     check("files_copies", sql`${t.copies} between 1 and 20`),
   ],
@@ -208,3 +235,4 @@ export type Shop = typeof shops.$inferSelect;
 export type Service = typeof services.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type FileRow = typeof files.$inferSelect;
+export type Computer = typeof computers.$inferSelect;

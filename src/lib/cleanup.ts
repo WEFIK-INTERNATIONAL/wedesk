@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { events, files, getDb, jobs, limits, passwordResets, sessions, type FileRow } from "./db/index.ts";
+import { computers, events, files, getDb, jobs, limits, passwordResets, sessions, type FileRow } from "./db/index.ts";
 import { partKey } from "./jobs.ts";
 import { partCount } from "./limits.ts";
 import { ACTIVE } from "./status.ts";
@@ -103,6 +103,8 @@ export async function cleanup(): Promise<{ deleted: number; failed: number; more
     db.delete(sessions).where(lte(sessions.expiresAt, sql`now()`)),
     db.delete(passwordResets).where(lte(passwordResets.expiresAt, sql`now()`)),
     db.delete(limits).where(lte(limits.resetAt, sql`now()`)),
+    // Computers that asked to print for a shop and were never accepted.
+    db.delete(computers).where(and(isNull(computers.shopId), lte(computers.createdAt, sql`now() - interval '1 hour'`))),
   ]);
   return { deleted, failed, more };
 }
