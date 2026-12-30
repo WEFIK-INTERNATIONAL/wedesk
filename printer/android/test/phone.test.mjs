@@ -99,7 +99,8 @@ test("finds a printer that calls out its name, also when another one has gone, a
   execFileSync("javac", ["--release", "17", "-encoding", "UTF-8", "-cp", android, "-d", dir, path.join(here, "Neighbour.java")]);
   execFileSync(path.join(tools, "d8"), ["--min-api", "26", "--lib", android, "--output", dir, ...readdirSync(dir).map((f) => path.join(dir, f))]);
   adb("push", path.join(dir, "classes.dex"), "/data/local/tmp/neighbour.dex");
-  const neighbour = spawn("adb", ["shell", "CLASSPATH=/data/local/tmp/neighbour.dex app_process / Neighbour 'Pretend neighbour' 6310 10.0.2.2 4232"], { stdio: ["ignore", "inherit", "inherit"] });
+  // As the app itself, because before Android 13 a shell may not use the network.
+  const neighbour = spawn("adb", ["shell", `${api < 33 ? `run-as ${APP} ` : ""}env CLASSPATH=/data/local/tmp/neighbour.dex app_process / Neighbour 'Pretend neighbour' 6310 10.0.2.2 4232 'Gone'`], { stdio: ["ignore", "inherit", "inherit"] });
   try {
     await wait(8000);
     shell("input keyevent 3"); // home

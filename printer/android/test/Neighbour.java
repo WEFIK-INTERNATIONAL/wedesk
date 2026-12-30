@@ -15,8 +15,8 @@ import java.util.Collections;
 
 /**
  * A printer in the Wi-Fi of a pretend phone, which has no neighbours: runs on the phone itself, calls out its name as printers
- * do, and passes everything on to the pretend printer on the computer. app_process / Neighbour NAME PORT COMPUTER ITS-PORT.
- * First it calls out the name of a printer that has gone: "Gone" never says where it is.
+ * do, and passes everything on to the pretend printer on the computer. app_process / Neighbour NAME PORT COMPUTER ITS-PORT GONE.
+ * First it calls out the name of a printer that has gone and never says where it is.
  */
 public final class Neighbour {
     public static void main(String[] args) {
@@ -37,7 +37,7 @@ public final class Neighbour {
         });
         thread(() -> {
             for (int i = 0; i < 5; i++) {
-                gone();
+                gone(args[4]);
                 Thread.sleep(500);
             }
             NsdServiceInfo me = new NsdServiceInfo();
@@ -64,8 +64,9 @@ public final class Neighbour {
     }
 
     /** An answer that nobody asked for, with a name and without an address (RFC 6762). */
-    private static void gone() throws Exception {
-        byte[] name = "\4_ipp\4_tcp\5local\0".getBytes(StandardCharsets.US_ASCII), about = "\0\14\0\1\0\0\21\224\0\7\4Gone\300\14".getBytes(StandardCharsets.ISO_8859_1);
+    private static void gone(String who) throws Exception {
+        byte[] name = "\4_ipp\4_tcp\5local\0".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] about = ("\0\14\0\1\0\0\21\224\0" + (char) (who.length() + 3) + (char) who.length() + who + "\300\14").getBytes(StandardCharsets.ISO_8859_1);
         byte[] b = new byte[12 + name.length + about.length];
         b[2] = (byte) 0x84;
         b[7] = 1;
