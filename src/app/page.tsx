@@ -6,6 +6,7 @@ import { Roll, Seen } from "@/components/landing/motion";
 import { FinalBoard, NameForm, PosterPreview, StartBar, YourShopProvider } from "@/components/landing/your-shop";
 import Link from "@/components/link";
 import { Logo, WefikMark } from "@/components/logo";
+import { APP } from "@/lib/printer";
 
 /** Its place in a row of things that move one after the other. */
 const nth = (i: number) => ({ "--i": i }) as CSSProperties;
@@ -144,7 +145,7 @@ function FewerQuestions() {
 function OnePress() {
   const ways = [
     ["computer", "With a computer", "Install our free program on the Windows computer. It uses every printer that Windows knows."],
-    ["mobile", "With only a phone", "Install our free Android app. It prints straight to a printer in the same Wi-\u2060Fi."],
+    ...(APP.ready ? [["mobile", "With only a phone", "Install our free Android app. It prints straight to a printer in the same Wi-\u2060Fi."] as const] : []),
   ] as const;
   return (
     <section className="overflow-hidden bg-ink px-4 py-20 text-white sm:py-28">
@@ -163,7 +164,7 @@ function OnePress() {
               </div>
             ))}
           </dl>
-          <p className="mt-6 text-sm text-white/75">Without them it works as before: the print window opens on a computer, and the share menu on a phone.</p>
+          <p className="mt-6 text-sm text-white/75">Without {APP.ready ? "them" : "the program"} it works as before: the print window opens on a computer, and the share menu on a phone.</p>
         </div>
         <Seen
           role="img"
@@ -341,9 +342,9 @@ function Questions() {
   const list = [
     ["Do customers need an app or an account?", "No. The code opens a web page. They pick a file, choose copies and colour, and get a number. They do not type a name or a phone number to print."],
     ["Can I run my shop from a phone?", "Yes. The job list, printing, prices and the day's total all work on a phone. If you like, your phone tells you about every new job, even when it is locked."],
-    ["What do I need?", "The phone or computer you already use, with internet and a browser such as Chrome. Your printer stays as it is. To print a whole job with one press, install our free program on a Windows computer or our free app on an Android phone."],
+    ["What do I need?", "The phone or computer you already use, with internet and a browser such as Chrome. Your printer stays as it is. To print a whole job with one press, install our free program on a Windows computer" + (APP.ready ? " or our free app on an Android phone." : ".")],
     ["Does it print by itself?", "Only if you want it to. Normally you press Print once for each job. You can also let small jobs print as soon as they arrive. The computer or phone that prints has to be switched on."],
-    ["Which printers work?", "With the program for Windows 10 and 11, every printer that Windows knows, with a cable or in the network. With the Android app, printers in the same Wi-\u2060Fi that understand AirPrint or Mopria. Most Wi-\u2060Fi printers of the last ten years do. For any other printer the phone's share menu is still there."],
+    ["Which printers work?", "With the program for Windows 10 and 11, every printer that Windows knows, with a cable or in the network. " + (APP.ready ? "With the Android app, printers in the same Wi-\u2060Fi that understand AirPrint or Mopria. Most Wi-\u2060Fi printers of the last ten years do. For any other printer the phone's share menu is still there." : "From a phone alone, every printer in your phone's share menu.")],
     ["Which files can they send?", "PDF, JPG and PNG, up to 10 MB each and five files at a time."],
     ["What about files with a password, like e-\u2060Aadhaar?", "WeDesk marks the file as locked and asks the customer to tell you the password at the counter. The password is never stored."],
     [

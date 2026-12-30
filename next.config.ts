@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 
 const dev = process.env.NODE_ENV === "development";
@@ -21,6 +22,8 @@ const config: NextConfig = {
   poweredByHeader: false,
   agentRules: false,
   experimental: { agentUpgrade: false },
+  // The site offers the Android app only when it is there. It needs a signature, and the key for that is not in this repository.
+  env: { ANDROID_APP: existsSync("public/WeDesk-Printer.apk") ? "ready" : "" },
   serverExternalPackages: ["pg", "@electric-sql/pglite"],
   // The built-in database is for one machine only. Leave its 20 MB out of a real deployment.
   outputFileTracingExcludes: process.env.DATABASE_URL || process.env.VERCEL ? { "/*": ["node_modules/@electric-sql/**"] } : undefined,

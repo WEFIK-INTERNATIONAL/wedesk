@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
 import Link from "@/components/link";
+import { APP } from "@/lib/printer";
 import { ASKED as MESSAGES } from "./this-phone";
 
 const ASKED = "wedesk:asked-printer";
@@ -22,7 +23,7 @@ export function PrinterCard() {
         <Icon name="print" className="mt-0.5 size-6" />
         <span>
           <strong className="block">Print with one press</strong>
-          Install WeDesk Printer on your computer or Android phone. Then every job here gets a Print button, and no print window opens.
+          Install WeDesk Printer on your Windows computer{APP.ready && " or Android phone"}. Then every job here gets a Print button, and no print window opens.
         </span>
       </p>
       <p className="mt-3 flex gap-2">

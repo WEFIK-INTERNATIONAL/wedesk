@@ -3,8 +3,8 @@
 
 /** The program that shops install. The version must be the one in printer/app/WeDeskPrinter.csproj, which a test checks. */
 export const PROGRAM = { version: "1.0.0", file: "/WeDesk-Printer.exe" };
-/** The same for a shop without a computer: an Android phone that prints straight to a printer in its Wi-Fi. */
-export const APP = { version: "1.0.0", file: "/WeDesk-Printer.apk" };
+/** The same for a shop without a computer: an Android phone that prints straight to a printer in its Wi-Fi. `ready`: it is in public/, see next.config.ts. */
+export const APP = { version: "1.0.0", file: "/WeDesk-Printer.apk", ready: process.env.ANDROID_APP === "ready" };
 
 export const SYSTEMS = ["windows", "android"] as const;
 export type System = (typeof SYSTEMS)[number];

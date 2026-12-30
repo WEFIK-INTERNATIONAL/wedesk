@@ -63,20 +63,24 @@ function Install({ address }: { address: string }) {
     const found: Here = /Windows NT/.test(navigator.userAgent) ? "windows" : /Android/.test(navigator.userAgent) ? "android" : "other";
     // eslint-disable-next-line react-hooks/set-state-in-effect -- known only in the browser
     setHere(found);
-    if (found === "android") setOn("android");
+    if (found === "android" && APP.ready) setOn("android");
   }, []);
   return (
     <section className="rounded-lg bg-white p-5 lg:p-6">
       <h2 className="text-lg">Print with one press</h2>
       <p className="mt-1">Press Print on a job and all its files come out of your printer, with the copies, colour and sides the customer chose. No print window opens. It is free.</p>
-      <p className="mt-5 text-sm font-semibold">What do you have in the shop?</p>
-      <div role="group" aria-label="What do you have in the shop?" className="mt-1 grid grid-cols-2 overflow-hidden rounded-md shadow-[inset_0_0_0_2px_var(--color-ink)]">
-        {(["windows", "android"] as const).map((s) => (
-          <button key={s} type="button" aria-pressed={on === s} onClick={() => setOn(s)} className="min-h-12 border-r-2 border-ink px-2 font-semibold last:border-r-0 hover:bg-counter aria-pressed:bg-ink aria-pressed:text-white">
-            {s === "windows" ? "A Windows PC" : "Only a phone"}
-          </button>
-        ))}
-      </div>
+      {APP.ready && (
+        <>
+          <p className="mt-5 text-sm font-semibold">What do you have in the shop?</p>
+          <div role="group" aria-label="What do you have in the shop?" className="mt-1 grid grid-cols-2 overflow-hidden rounded-md shadow-[inset_0_0_0_2px_var(--color-ink)]">
+            {(["windows", "android"] as const).map((s) => (
+              <button key={s} type="button" aria-pressed={on === s} onClick={() => setOn(s)} className="min-h-12 border-r-2 border-ink px-2 font-semibold last:border-r-0 hover:bg-counter aria-pressed:bg-ink aria-pressed:text-white">
+                {s === "windows" ? "A Windows PC" : "Only a phone"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {on === "windows" ? (
         <>
           <p className="mt-4 text-soft">For every printer that works with a Windows 10 or 11 computer, by cable or by Wi-Fi. You press Print on that computer or on any phone.</p>
@@ -89,7 +93,7 @@ function Install({ address }: { address: string }) {
           ) : (
             <Elsewhere address={address}>Open this page on the computer your printer works with, and log in there.</Elsewhere>
           )}
-          <p className="mt-5 text-sm text-soft">Some new Windows 11 computers open only programs from the Microsoft Store. WeDesk Printer is not there yet. On such a computer Print opens the print window, as before.</p>
+          <p className="mt-5 text-sm text-soft">Some new Windows 11 computers open only programs from the Microsoft Store. WeDesk Printer is not there yet. On such a computer Print opens the print window, as before.{!APP.ready && " Without a computer it opens your phone\u2019s share menu."}</p>
         </>
       ) : (
         <>
