@@ -212,6 +212,10 @@ function FileLife() {
             </li>
           ))}
         </ol>
+        <div className="mt-10 max-w-2xl">
+          <h3 className="text-xl font-bold">Print the whole job with one press</h3>
+          <p className="mt-2">With the free program for Windows, one press on the job sends every file to the right printer with the customer&apos;s copies, colour and sides — from a computer or a phone. Without it, the normal print window opens on a computer and the share menu on a phone, as before.</p>
+        </div>
         <p className="mt-6 max-w-2xl text-sm text-soft">WeDesk cannot delete a file that you save on your own phone or computer. It is safer to print straight from the job.</p>
       </Seen>
     </section>
@@ -260,8 +264,8 @@ function Questions() {
   const list = [
     ["Do customers need an app or an account?", "No. The code opens a web page. They pick a file, choose copies and colour, and get a number. They do not type a name or a phone number to print."],
     ["Can I run my shop from a phone?", "Yes. The job list, printing, prices and the day's total all work on a phone. If you like, your phone tells you about every new job, even when it is locked."],
-    ["What do I need?", "The phone or computer you already use, with internet and a browser such as Chrome. Your printer stays as it is."],
-    ["Does it print by itself?", "No. You press Print. On a computer the normal print window opens. On a phone the share menu opens, and you choose your printer there."],
+    ["What do I need?", "The phone or computer you already use, with internet and a browser such as Chrome. Your printer stays as it is. The free program for Windows lets you print with one press; without it you print through the normal window."],
+    ["Does it print by itself?", "With the free program for Windows, one press prints the whole job on your own printer with the customer's choices for copies, colour and sides — from a computer or a phone. The computer running the program must be on Windows 10 or 11 and must be switched on. Printing without any press can also be switched on. Without the program, the normal print window opens on a computer and the share menu on a phone."],
     ["Which files can they send?", "PDF, JPG and PNG, up to 10 MB each and five files at a time."],
     ["What about files with a password, like e-\u2060Aadhaar?", "WeDesk marks the file as locked and asks the customer to tell you the password at the counter. The password is never stored."],
     [

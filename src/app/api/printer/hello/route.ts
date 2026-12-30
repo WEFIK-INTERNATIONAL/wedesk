@@ -8,6 +8,6 @@ export function POST(req: Request) {
   return respond(async () => {
     await limit(req, "hello", 20, 3600);
     const { key, code } = await introduce(hello.parse(await req.json()));
-    return Response.json({ key, code, page: `${await appUrl()}/dashboard/printer?code=${code}` }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ key, code, page: `${await appUrl()}/connect/${code}` }, { headers: { "cache-control": "no-store" } });
   });
 }

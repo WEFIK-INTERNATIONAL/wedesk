@@ -1,20 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
-import { changeStatus, deleteFiles, finishJob, updateBill, type JobAnswer } from "@/app/dashboard/actions";
+import { changeStatus, deleteFiles, finishJob, printNow, stopPrinting, updateBill, type JobAnswer } from "@/app/dashboard/actions";
 import { Icon } from "@/components/icon";
 import { formatBytes } from "@/lib/files";
 import type { JobDetail, JobView, PaidBy } from "@/lib/jobs";
+import { isPrinting, obstacle, type PrinterView } from "@/lib/printer";
 import { ACTIVE, isActive, PAPER, shopLabel, type Status } from "@/lib/status";
-import { canShareFiles, fetchFile, forgetFile, onPhone, printFile, shareFile } from "./print-file";
-import { day, EVENTS, span, time } from "./text";
+import { canShareFiles, fetchFile, forgetFile, onPhone, printFile, shareFiles } from "./print-file";
+import { BY_HAND, day, EVENTS, progress, span, time, trouble } from "./text";
 
-export type Undo = { id: string; text: string; run: () => Promise<unknown> };
+/** A note at the bottom of the list. `label` is for a button that does something else than bring the job back. */
+export type Undo = { id: string; text: string; run?: () => Promise<unknown>; label?: string };
 type Props = {
   job: JobView | JobDetail;
   now: number | null;
+  printer: PrinterView | null;
   onClose: () => void;
   onAnswer: (answer: JobAnswer, undo?: Undo) => void;
+  /** Something went to the printer or was stopped: the list should look again soon. */
+  onPaper: () => void;
 };
 
 /** Set once this phone has handed a file to its share menu: the owner knows the way from then on. */
@@ -27,15 +32,20 @@ const PAID: { by: PaidBy; label: string }[] = [
 const paidWord = (by: PaidBy) => ({ cash: "cash", upi: "UPI", other: "another way" })[by];
 const rupees = (paise: number | null) => (paise === null ? "" : String(paise / 100));
 
-export function JobPanel({ job, now, onClose, onAnswer }: Props) {
+export function JobPanel({ job, now, printer, onClose, onAnswer, onPaper }: Props) {
   const [busy, start] = useTransition();
   const [notice, setNotice] = useState("");
   const [amount, setAmount] = useState(rupees(job.amount ?? job.estimate));
   const [shopNote, setShopNote] = useState(job.shopNote);
   const saved = useRef({ amount, shopNote: job.shopNote });
+  const [phone, setPhone] = useState(false);
   const [hint, setHint] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- known only in the browser
-  useEffect(() => setHint(onPhone() && canShareFiles() && !localStorage.getItem(SHARED)), []);
+  useEffect(() => {
+    const shares = onPhone() && canShareFiles();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- known only in the browser
+    setPhone(shares);
+    setHint(shares && !localStorage.getItem(SHARED));
+  }, []);
   const live = isActive(job.status);
   const bill = { amount, shopNote };
 
@@ -76,12 +86,13 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
 
   const notOpened = (e: unknown) => setNotice(e instanceof Error && e.message.length < 80 ? e.message : "The file could not be opened. Try again.");
 
-  /** Resolves to true when the phone wants a second tap. */
-  async function print(file: JobView["files"][number]): Promise<boolean> {
+  /** Without WeDesk Printer: the print window of a computer, the share menu of a phone. Resolves to true when the phone wants a second tap. */
+  async function print(files: JobView["files"]): Promise<boolean> {
     setNotice("");
+    const file = files[0]!;
     try {
       if (onPhone() && canShareFiles()) {
-        const how = await shareFile(file.id, file.name, file.type);
+        const how = await shareFiles(files);
         if (how !== "done") return how === "again";
         localStorage.setItem(SHARED, "1");
       } else if (onPhone() || !(await printFile(file.id, file.type))) window.open(`/api/files/${file.id}`, "_blank", "noopener");
@@ -92,6 +103,20 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
     }
     return false;
   }
+
+  /** With WeDesk Printer: straight to paper. */
+  const toPaper = (fileId?: string) =>
+    run(async () => {
+      const answer = await printNow(job.id, fileId);
+      onPaper();
+      return answer.moved ? answer : { ...answer, error: "Nothing was sent. It may already be printing." };
+    });
+  const stop = () =>
+    run(async () => {
+      const answer = await stopPrinting(job.id);
+      onPaper();
+      return answer;
+    });
 
   const left = job.files.filter((f) => !f.gone);
   const goesIn = now === null ? "" : span(new Date(job.expiresAt).getTime() - now);
@@ -174,12 +199,16 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
           </div>
         )}
 
-        {hint && left.length > 0 && <p className="text-sm text-soft">Print opens your phone&apos;s share menu. Choose Print or your printer&apos;s app there.</p>}
+        {printer && left.length > 0 && <Paper job={job} files={left} printer={printer} busy={busy} onPrint={() => toPaper()} onStop={stop} />}
+        {hint && !printer && left.length > 0 && <p className="text-sm text-soft">Print opens your phone&apos;s share menu. Choose Print or your printer&apos;s app there.</p>}
+        {phone && !printer && left.length > 1 && (
+          <ByHand label={`Print all ${left.length} files`} again="The files are ready. Tap to print" className="btn btn-big w-full" busy={busy} onPrint={() => print(left)} />
+        )}
         {job.files.length > 0 && (
           <ul className="space-y-3">
             {job.files.map((f) => (
               // A new card once the file is gone, so that nothing of it stays in this tab's memory.
-              <FileCard key={`${f.id} ${f.gone}`} file={f} onPrint={() => print(f)} onFail={notOpened} onDelete={() => run(() => deleteFiles(job.id, f.id))} busy={busy} />
+              <FileCard key={`${f.id} ${f.gone}`} file={f} printer={printer} phone={phone} alone={left.length < 2} onPaper={() => toPaper(f.id)} onPrint={() => print([f])} onFail={notOpened} onDelete={() => run(() => deleteFiles(job.id, f.id))} busy={busy} />
             ))}
           </ul>
         )}
@@ -242,12 +271,76 @@ export function JobPanel({ job, now, onClose, onAnswer }: Props) {
   );
 }
 
-type FileProps = { file: JobView["files"][number]; onPrint: () => Promise<boolean>; onFail: (e: unknown) => void; onDelete: () => void; busy: boolean };
-function FileCard({ file: f, onPrint, onFail, onDelete, busy }: FileProps) {
+type PaperProps = { job: JobView; files: JobView["files"]; printer: PrinterView; busy: boolean; onPrint: () => void; onStop: () => void };
+/** The one button that prints the job, and what the printer is doing with it. */
+function Paper({ job, files, printer, busy, onPrint, onStop }: PaperProps) {
+  const paper = progress(job);
+  const going = paper.state === "busy" || paper.state === "trouble";
+  const able = files.filter((f) => !obstacle(f, printer));
+  // After a failure only what is missing is printed. See printJob in lib/printing.ts.
+  const missing = able.filter((f) => f.print?.state !== "done");
+  const next = missing.length ? missing : able;
+  const where = [...new Set(next.map((f) => `${f.color ? "colour" : "black and white"} on ${(f.color ? printer.color : printer.bw)!.name}`))].join(", ");
+  if (!going && !able.length) return null; // each file says why
+  const bad = paper.state === "trouble" || paper.state === "failed";
+  return (
+    <section aria-label="Printing" className={`rounded-lg p-4 lg:p-5 ${bad ? "bg-pink-pale" : going ? "bg-blue-pale" : "bg-white"}`}>
+      {(going || bad) && (
+        <p role="status" className="flex items-start gap-3">
+          <Icon name={bad ? "warn" : "print"} className={`mt-0.5 size-6 ${going && !bad ? "animate-wait" : ""}`} />
+          <span className="min-w-0 flex-1">
+            <strong className="block text-lg leading-snug">{paper.title}</strong>
+            {bad ? paper.advice : !printer.online ? `Waiting for ${printer.name}, which is not answering.` : `At ${printer.name}`}
+          </span>
+        </p>
+      )}
+      {going ? (
+        <button type="button" className="btn btn-line mt-3" disabled={busy} onClick={onStop}>
+          <Icon name="close" />
+          Stop printing
+        </button>
+      ) : (
+        <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${bad ? "mt-3" : ""}`}>
+          <button type="button" className={`btn btn-big max-sm:w-full ${paper.state === "done" ? "btn-line" : ""}`} disabled={busy} onClick={onPrint}>
+            <Icon name="print" className="size-6" />
+            {paper.state === "failed" ? "Print again" : paper.state === "done" ? "Print once more" : next.length < 2 ? "Print" : next.length === files.length ? `Print all ${next.length} files` : `Print ${next.length} of ${files.length} files`}
+          </button>
+          <p className="min-w-0 flex-1 basis-52 text-sm text-soft [overflow-wrap:anywhere] first-letter:uppercase">{paper.state === "done" ? `Printed. ${where}` : where}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+type ByHandProps = { label: string; again: string; className: string; plain?: boolean; busy: boolean; onPrint: () => Promise<boolean> };
+/** The print window or the share menu. A slow download on a phone needs a second tap, and the button says so. */
+function ByHand({ label, again, className, plain = false, busy, onPrint }: ByHandProps) {
+  const [state, setState] = useState<"no" | "opening" | "again">("no");
+  return (
+    <button
+      type="button"
+      className={`${className} ${state === "again" ? "max-sm:col-span-full" : ""}`}
+      disabled={busy}
+      aria-busy={state === "opening"}
+      onClick={async () => {
+        setState("opening");
+        setState((await onPrint()) ? "again" : "no");
+      }}
+    >
+      {!plain && <Icon name="print" />}
+      {state === "opening" ? "Opening…" : state === "again" ? again : label}
+    </button>
+  );
+}
+
+type FileProps = { file: JobView["files"][number]; printer: PrinterView | null; phone: boolean; alone: boolean; onPaper: () => void; onPrint: () => Promise<boolean>; onFail: (e: unknown) => void; onDelete: () => void; busy: boolean };
+function FileCard({ file: f, printer, phone, alone, onPaper, onPrint, onFail, onDelete, busy }: FileProps) {
   const [look, setLook] = useState<Blob | null>(null);
   const [opening, setOpening] = useState(false);
-  const [printing, setPrinting] = useState<"no" | "opening" | "again">("no");
   const src = `/api/files/${f.id}`;
+  const why = printer && !f.gone ? obstacle(f, printer) : null;
+  const direct = printer !== null && !why;
+  const wrong = f.gone ? null : trouble(f);
   useEffect(() => () => forgetFile(f.id), [f.id]);
 
   /** Beside the job on a computer. In its own tab on a phone, where browsers cannot show a PDF inside a page. */
@@ -294,21 +387,23 @@ function FileCard({ file: f, onPrint, onFail, onDelete, busy }: FileProps) {
           </p>
         )}
 
+        {why && <p className="mt-3 text-sm font-semibold">{BY_HAND[why]}</p>}
+        {!alone && direct && f.print && (
+          <p className="mt-3 flex items-start gap-2 text-sm font-semibold">
+            <Icon name={wrong ? "warn" : f.print.state === "done" ? "check" : "print"} />
+            {wrong ? `${wrong.title}. ${wrong.advice}` : { waiting: "In line", printing: "Printing", stopping: "Stopping", done: "Printed", failed: "Not printed" }[f.print.state]}
+          </p>
+        )}
+
         {!f.gone && (
-          <div className="mt-4 flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-3">
-            <button
-              type="button"
-              className={`btn min-w-28 max-sm:min-w-0 max-sm:px-1 ${printing === "again" ? "max-sm:col-span-full" : ""}`}
-              disabled={busy}
-              aria-busy={printing === "opening"}
-              onClick={async () => {
-                setPrinting("opening");
-                setPrinting((await onPrint()) ? "again" : "no");
-              }}
-            >
-              <Icon name="print" />
-              {printing === "opening" ? "Opening…" : printing === "again" ? "The file is ready. Tap to print" : "Print"}
-            </button>
+          <div className={`mt-4 flex flex-wrap gap-2 max-sm:grid ${direct ? "max-sm:grid-cols-2" : "max-sm:grid-cols-3"}`}>
+            {!direct && <ByHand label="Print" again="The file is ready. Tap to print" className="btn min-w-28 max-sm:min-w-0 max-sm:px-1" busy={busy} onPrint={onPrint} />}
+            {direct && !alone && (
+              <button type="button" className="btn btn-line max-sm:px-1" disabled={busy || isPrinting(f.print?.state)} onClick={onPaper}>
+                <Icon name="print" />
+                Only this
+              </button>
+            )}
             <button type="button" className="btn btn-line max-sm:px-1" onClick={view} aria-busy={opening} aria-expanded={look !== null}>
               <Icon name="eye" />
               {opening ? "Opening…" : look ? "Hide" : "View"}
@@ -317,6 +412,7 @@ function FileCard({ file: f, onPrint, onFail, onDelete, busy }: FileProps) {
               <Icon name="save" />
               Save
             </a>
+            {direct && <ByHand plain label={phone ? "Print menu" : "Print window"} again="Tap to print" className="btn btn-quiet max-sm:px-1 max-sm:last:odd:col-span-full" busy={busy} onPrint={onPrint} />}
           </div>
         )}
       </div>
@@ -346,7 +442,7 @@ function Setting({ strong, children }: { strong: boolean; children: React.ReactN
 }
 
 type ConfirmProps = { label: string; icon: "trash" | "close"; ask: string; yes: string; busy: boolean; short?: boolean; onYes: () => void };
-function Confirm({ label, icon, ask, yes, busy, short = false, onYes }: ConfirmProps) {
+export function Confirm({ label, icon, ask, yes, busy, short = false, onYes }: ConfirmProps) {
   const box = useRef<HTMLDialogElement>(null);
   const question = useId();
   return (

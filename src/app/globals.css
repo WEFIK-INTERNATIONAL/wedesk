@@ -54,6 +54,9 @@
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+/* An Android phone, where a page can open the app WeDesk Printer. Set in components/dashboard/shell.tsx. */
+@custom-variant android (html[data-android] &);
+
 /* A phone lying on its side. */
 @custom-variant short (@media (max-height: 27rem));
 

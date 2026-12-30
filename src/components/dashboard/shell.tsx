@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useOptimistic, useTransition, type ReactNode } from "react";
+import { useEffect, useOptimistic, useTransition, type ReactNode } from "react";
 import { setSwitch } from "@/app/dashboard/actions";
 import { Icon, type IconName } from "@/components/icon";
 import Link from "@/components/link";
@@ -19,6 +19,7 @@ type Props = { shop: { name: string; slug: string; paused: boolean; colorOn: boo
 
 export function Shell({ shop, children }: Props) {
   const path = usePathname();
+  useEffect(() => void (document.documentElement.toggleAttribute("data-android", /Android/.test(navigator.userAgent))), []);
   return (
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="flex items-center gap-3 bg-(--board) px-4 py-0.5 text-(--board-ink) lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:gap-0 lg:bg-white lg:p-0 lg:text-ink">

@@ -4,7 +4,9 @@ import { startTransition, useActionState, useEffect, useRef, useState, type Comp
 import { logOut, logOutOthers, saveHours, saveKeep, saveLook, savePassword, savePrices, saveShop, type SettingsState } from "@/app/dashboard/settings/actions";
 import { Field, FormNote } from "@/components/form";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import type { Shop } from "@/lib/db";
+import type { PrinterView } from "@/lib/printer";
 import { LOCALE_NAMES } from "@/lib/i18n/common";
 import { BOARDS, boardOf, type Board } from "@/lib/look";
 import { day, time } from "./text";
@@ -15,10 +17,12 @@ type Props = {
   push: Push;
   devices: { id: number; device: string; seenAt: string; here: boolean }[];
   shop: Omit<Shop, "id" | "ownerId" | "createdAt" | "paused">;
+  printer: PrinterView | null;
 };
 
 /** The sections in their order on the page, for jumping on a phone, where the page is seven screens long. */
 const PARTS = [
+  ["printer", "Printer"],
   ["shop", "Your shop"],
   ["look", "Signboard"],
   ["hours", "Hours"],
@@ -31,7 +35,7 @@ const PARTS = [
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const rupees = (paise: number | null) => (paise === null ? "" : String(paise / 100));
 
-export function Settings({ email, push, devices, shop }: Props) {
+export function Settings({ email, push, devices, shop, printer }: Props) {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 lg:px-8 lg:py-8">
       <h1 className="text-2xl">Settings</h1>
@@ -43,6 +47,17 @@ export function Settings({ email, push, devices, shop }: Props) {
           </a>
         ))}
       </nav>
+
+      <section id="printer" className="flex -scroll-mt-20 flex-wrap items-center justify-between gap-4 rounded-lg bg-white p-5 lg:p-6">
+        <div className="min-w-0 flex-1 basis-60">
+          <h2 className="text-lg">Printer</h2>
+          <p className="text-sm text-soft [overflow-wrap:anywhere]">{printer ? `${printer.name} is ${printer.online ? "connected" : "not answering"}.` : "Print a whole job with one press, without the print window."}</p>
+        </div>
+        <Link href="/dashboard/printer" className="btn btn-line">
+          <Icon name="print" />
+          {printer ? "Printer settings" : "Set it up"}
+        </Link>
+      </section>
 
       <Section id="shop" title="Your shop" text="Customers see this on your page." action={saveShop}>
         {(e) => (

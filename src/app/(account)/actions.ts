@@ -34,7 +34,8 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
   const userId = await checkLogin(email, password);
   if (!userId) return { errors: { form: "That email and password do not match. Check both, or reset your password." }, values };
   await signIn(userId);
-  redirect("/dashboard");
+  const code = valid.computerCode.safeParse(form.get("printer")).data; // only a code, so this can never lead to another site
+  redirect(code ? `/dashboard/printer?code=${code}` : "/dashboard");
 }
 
 export async function registerAction(_: FormState, form: FormData): Promise<FormState> {

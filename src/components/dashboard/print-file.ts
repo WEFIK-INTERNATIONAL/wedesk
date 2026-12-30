@@ -26,14 +26,19 @@ export const canShareFiles = () => Boolean(navigator.canShare?.({ files: [new Fi
 
 const ENDING = { pdf: ".pdf", jpg: ".jpg", png: ".png" } as const satisfies Record<FileType, string>;
 
+type Sheet = { id: string; name: string; type: FileType };
 /**
- * Hands the file to the phone's share menu, where "Print" (iPhone) and the printer makers' apps (Android) are.
- * "again": the download took so long that the phone no longer connects it with the tap. The file is here now, so
+ * Hands files to the phone's share menu, where "Print" (iPhone) and the printer makers' apps (Android) are.
+ * "again": the download took so long that the phone no longer connects it with the tap. The files are here now, so
  * a second tap opens the menu at once.
  */
-export async function shareFile(id: string, name: string, type: FileType): Promise<"done" | "closed" | "again"> {
-  const blob = await fetchFile(id);
-  const files = [new File([blob], /\.(pdf|jpe?g|png)$/i.test(name) ? name : name + ENDING[type], { type: blob.type })];
+export async function shareFiles(list: Sheet[]): Promise<"done" | "closed" | "again"> {
+  const files = await Promise.all(
+    list.map(async ({ id, name, type }) => {
+      const blob = await fetchFile(id);
+      return new File([blob], /\.(pdf|jpe?g|png)$/i.test(name) ? name : name + ENDING[type], { type: blob.type });
+    }),
+  );
   try {
     await navigator.share({ files });
     return "done";

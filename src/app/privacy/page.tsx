@@ -32,6 +32,7 @@ export default function PrivacyPage() {
             <li>From the moment a file expires nobody can open it. It is removed from storage soon after, normally within the hour.</li>
             <li>The number, file names, print settings, your note and the price stay for 30 days so the shop can keep its accounts. Then they are deleted.</li>
             <li>If a PDF needs a password, tell the shop at the counter. WeDesk never asks for it.</li>
+            <li>If the shop uses the printing program, your file is also sent to the program on the shop&apos;s own computer at the moment it is printed. The program keeps it in memory only and does not save it to disk. Windows keeps its own copy in the print queue until the printer has finished.</li>
           </ul>
         </section>
 
@@ -56,6 +57,7 @@ export default function PrivacyPage() {
             <li>
               If you switch on messages about new jobs, we store the address your browser gives us for that device, until you switch them off or log out. Google, Apple, Mozilla or Microsoft deliver the messages. We send them empty, so none of these companies learns anything about a job.
             </li>
+            <li>If you connect the printing program, we store the computer&apos;s name, the names of its printers and when it last asked for work, until you disconnect it. When a job is ready to print, an empty message is sent over Supabase to wake the program; it says nothing about the job or its files.</li>
           </ul>
         </section>
 
@@ -72,7 +74,7 @@ export default function PrivacyPage() {
             To see, correct or delete what we hold about you, ask the shop first, because it holds the job.
             You can also reach us at <ContactLink />.
           </p>
-          <p className="mt-6 text-sm text-soft">Last changed on 24 December 2026.</p>
+          <p className="mt-6 text-sm text-soft">Last changed on 30 December 2026.</p>
         </section>
       </main>
     </div>

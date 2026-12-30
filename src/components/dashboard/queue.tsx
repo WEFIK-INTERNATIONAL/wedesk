@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { JobAnswer } from "@/app/dashboard/actions";
+import { printNow, stopPrinting, type JobAnswer } from "@/app/dashboard/actions";
 import { useAwake } from "@/components/awake";
 import { Icon } from "@/components/icon";
 import Link from "@/components/link";
@@ -11,25 +11,32 @@ import { asleep, type Hours } from "@/lib/hours";
 import type { JobDetail, JobView } from "@/lib/jobs";
 import { pace } from "@/lib/pace";
 import { formatMoney } from "@/lib/price";
+import { isPrinting, obstacle, type PrinterView, type PrintNote } from "@/lib/printer";
 import { ACTIVE, isActive, PAPER, shopLabel, type Status } from "@/lib/status";
 import { allowSound, chime } from "./chime";
 import { JobPanel, type Undo } from "./job-panel";
-import { span, summary } from "./text";
+import { PrinterCard } from "./printer-card";
+import { givenUp, OPEN_APP, progress, span, summary, wakeUp } from "./text";
 import { MessagesCard, useAwakeWish, type Push } from "./this-phone";
 
 // How often the list asks for news: at most, during opening hours, and while the shop is asleep.
 const BUSY = 12_000;
+const PRINTING = 3_000; // only while paper is on its way
 const QUIET = 30_000;
 const ASLEEP = 300_000;
 const SOUND = "wedesk:sound";
 
 type Setup = { prices: boolean; hours: boolean; services: boolean };
-type Props = { first: JobView[]; hours: Hours; link: string; setup: Setup; push: Push };
+type Props = { first: JobView[]; hours: Hours; link: string; setup: Setup; push: Push; printer: PrinterView | null };
+type News = { stamp: string; jobs: JobView[]; printer: PrinterView | null; unprinted: { id: string; code: string; note: PrintNote }[] };
 
-export function Queue({ first, hours, link, setup, push }: Props) {
+export function Queue({ first, hours, link, setup, push, printer: known }: Props) {
   const router = useRouter();
   const openId = useSearchParams().get("job");
   const [jobs, setJobs] = useState(first);
+  const [printer, setPrinter] = useState(known);
+  const [unprinted, setUnprinted] = useState<News["unprinted"]>([]);
+  const [read, setRead] = useState<string[]>([]); // which of those the shop has put away
   const [detail, setDetail] = useState<JobDetail | null>(null);
   const [only, setOnly] = useState<Status | null>(null);
   const [q, setQ] = useState("");
@@ -42,6 +49,9 @@ export function Queue({ first, hours, link, setup, push }: Props) {
   const seen = useRef(new Set(first.map((j) => j.id)));
   const stamp = useRef(""); // the server's fingerprint of the list on the screen
   const stirred = useRef(0); // when the list last changed or somebody last touched this page
+  const paper = useRef(false); // something is printing
+  const hurry = useRef(() => {}); // asks for news very soon
+  const pressed = useRef(0);
   const search = useRef<HTMLInputElement>(null);
   useAwake(useAwakeWish()[0]);
 
@@ -71,7 +81,7 @@ export function Queue({ first, hours, link, setup, push }: Props) {
     const open = new URLSearchParams(location.search).get("job") ?? "";
     const res = await fetch(`/api/queue?stamp=${stamp.current}&open=${open}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
     if (res?.status === 401) return router.replace("/login");
-    const news = res?.status === 200 ? ((await res.json().catch(() => null)) as { stamp: string; jobs: JobView[] } | null) : null;
+    const news = res?.status === 200 ? ((await res.json().catch(() => null)) as News | null) : null;
     setNow(Date.now());
     setLost(!news && res?.status !== 204);
     if (!news) return; // 204: nothing has changed
@@ -81,6 +91,8 @@ export function Queue({ first, hours, link, setup, push }: Props) {
     const arrived = list.filter((j) => !seen.current.has(j.id));
     arrived.forEach((j) => seen.current.add(j.id));
     setJobs(list);
+    setPrinter(news.printer);
+    setUnprinted(news.unprinted);
     if (arrived.length) {
       setFresh(new Set(arrived.map((j) => j.id)));
       if (localStorage.getItem(SOUND) !== "off") chime();
@@ -100,8 +112,12 @@ export function Queue({ first, hours, link, setup, push }: Props) {
       clearTimeout(timer); // of a second question asked meanwhile
       if (!here) return; // or it would go on asking after the page was left
       const longest = asleep(hours) ? ASLEEP : QUIET;
-      timer = setTimeout(ask, pace(Date.now() - stirred.current, document.hidden ? QUIET : BUSY, longest));
+      timer = setTimeout(ask, pace(Date.now() - stirred.current, document.hidden ? QUIET : paper.current ? PRINTING : BUSY, longest));
     }
+    hurry.current = () => {
+      clearTimeout(timer);
+      timer = setTimeout(ask, PRINTING);
+    };
     /** Somebody is at the screen again: look now, and not at the end of a long pause. */
     function stir() {
       if (document.hidden) return;
@@ -130,6 +146,10 @@ export function Queue({ first, hours, link, setup, push }: Props) {
     setSound(localStorage.getItem(SOUND) !== "off");
   }, []);
 
+  useEffect(() => {
+    paper.current = jobs.some((j) => j.files.some((f) => isPrinting(f.print?.state)));
+  }, [jobs]);
+
   const waiting = jobs.filter((j) => j.status === "received").length;
   useEffect(() => {
     document.title = waiting ? `(${waiting}) Jobs | WeDesk` : "Jobs | WeDesk";
@@ -153,6 +173,32 @@ export function Queue({ first, hours, link, setup, push }: Props) {
     },
     [close],
   );
+
+  /** One press in the list. The slip says at once that it is on its way, and the answer makes it true. */
+  const print = useCallback(
+    async (job: JobView) => {
+      // The next job moves up to where this one was: the second half of a double click must not print it.
+      if (Date.now() - pressed.current < 500) return;
+      pressed.current = Date.now();
+      const files = job.files.map((f) => ({ ...f, print: f.gone || f.print?.state === "done" ? f.print : ({ state: "waiting", note: null, at: "" } as const) }));
+      setJobs((list) => list.map((j) => (j.id === job.id ? { ...j, files } : j)));
+      const answer = await printNow(job.id).catch(() => null);
+      if (!answer) {
+        setJobs((list) => list.map((j) => (j.id === job.id ? job : j)));
+        return setUndo({ id: job.id, text: `${job.code} was not sent. Check the internet connection.` });
+      }
+      take(answer);
+      if (!answer.moved) return;
+      hurry.current();
+      setUndo({ id: job.id, text: `${job.code} goes to the printer`, label: "Stop", run: async () => take(await stopPrinting(job.id)) });
+    },
+    [take],
+  );
+  const stop = useCallback(async (job: JobView) => {
+    const answer = await stopPrinting(job.id).catch(() => null);
+    if (answer) take(answer);
+    hurry.current();
+  }, [take]);
 
   useEffect(() => {
     if (!undo) return;
@@ -218,7 +264,8 @@ export function Queue({ first, hours, link, setup, push }: Props) {
   const older = text && found?.q === text ? found.jobs.filter((j) => !isActive(j.status)) : [];
   const shown = here ?? (only ? jobs.filter((j) => j.status === only) : jobs);
   const current = detail?.id === openId ? detail : (jobs.find((j) => j.id === openId) ?? null);
-  const row = (job: JobView) => <Row key={job.id} job={job} now={now} open={job.id === openId} fresh={fresh.has(job.id)} onOpen={() => open(job.id)} />;
+  const row = (job: JobView) => <Row key={job.id} job={job} now={now} printer={printer} open={job.id === openId} fresh={fresh.has(job.id)} onOpen={() => open(job.id)} onPrint={() => print(job)} onStop={() => stop(job)} />;
+  const lostPaper = unprinted.filter((j) => !read.includes(j.id + j.note));
 
   return (
     <div className="lg:grid lg:h-dvh lg:grid-cols-[25rem_minmax(0,1fr)]">
@@ -275,11 +322,35 @@ export function Queue({ first, hours, link, setup, push }: Props) {
               No connection. This list may be old.
             </p>
           )}
+          {printer && !printer.online && !lost && (
+            <div role="status" className="rounded-md bg-pink-pale px-3 py-2 text-sm font-semibold">
+              <p className="flex gap-2">
+                <Icon name="warn" className="mt-0.5 size-5" />
+                {wakeUp(printer)}
+              </p>
+              {printer.system === "android" && (
+                <a href={OPEN_APP} className="btn btn-line mt-2 hidden w-full android:inline-flex">
+                  Open WeDesk Printer
+                </a>
+              )}
+            </div>
+          )}
+          {lostPaper.map((j) => (
+            <div key={j.id} role="alert" className="flex animate-arrive items-center gap-2 rounded-md bg-pink py-1 pr-1 pl-3 text-sm font-semibold">
+              <button type="button" className="min-h-11 flex-1 text-left" onClick={() => open(j.id)}>
+                <span className="digits text-base">{j.code}</span> is finished, but: {givenUp(j.note)}
+              </button>
+              <button type="button" className="btn btn-quiet px-3" aria-label={`Put the message about ${j.code} away`} onClick={() => setRead([...read, j.id + j.note])}>
+                <Icon name="close" />
+              </button>
+            </div>
+          ))}
         </div>
 
         <div className="flex-1 space-y-6 px-4 pb-6">
           {!here && <MessagesCard push={push} />}
-          {!jobs.length && !here && <Empty link={link} setup={setup} />}
+          {!here && !printer && jobs.some((j) => j.kind === "print") && <PrinterCard />}
+          {!jobs.length && !here && <Empty link={link} setup={setup} connected={printer !== null} />}
           {ACTIVE.map((s) => {
             const group = shown.filter((j) => j.status === s);
             return (
@@ -306,7 +377,7 @@ export function Queue({ first, hours, link, setup, push }: Props) {
 
       {openId ? (
         <section aria-label="Open job" className="fixed inset-0 z-30 overflow-y-auto overscroll-contain bg-counter pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:static lg:z-auto lg:h-dvh">
-          {current ? <JobPanel key={current.id} job={current} now={now} onClose={close} onAnswer={take} /> : <p className="p-6 text-soft">Opening…</p>}
+          {current ? <JobPanel key={current.id} job={current} now={now} printer={printer} onClose={close} onAnswer={take} onPaper={() => hurry.current()} /> : <p className="p-6 text-soft">Opening…</p>}
         </section>
       ) : (
         <div className="hidden place-content-center p-10 text-center text-soft lg:grid">
@@ -319,19 +390,21 @@ export function Queue({ first, hours, link, setup, push }: Props) {
       <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 lg:bottom-6">
         {undo && (
           <p className="pointer-events-auto flex animate-arrive items-center gap-4 rounded-lg bg-ink py-2 pr-2 pl-5 font-semibold text-white">
-            {undo.text}
-            <button
-              type="button"
-              className="btn btn-line"
-              onClick={async () => {
-                setUndo(null);
-                await undo.run();
-                open(undo.id);
-              }}
-            >
-              <Icon name="undo" />
-              Undo
-            </button>
+            <span className={undo.run ? undefined : "py-2.5 pr-3"}>{undo.text}</span>
+            {undo.run && (
+              <button
+                type="button"
+                className="btn btn-line"
+                onClick={async () => {
+                  setUndo(null);
+                  await undo.run!();
+                  if (!undo.label) open(undo.id);
+                }}
+              >
+                <Icon name={undo.label ? "close" : "undo"} />
+                {undo.label ?? "Undo"}
+              </button>
+            )}
           </p>
         )}
       </div>
@@ -339,42 +412,58 @@ export function Queue({ first, hours, link, setup, push }: Props) {
   );
 }
 
-function Row({ job, now, open, fresh, onOpen }: { job: JobView; now: number | null; open: boolean; fresh: boolean; onOpen: () => void }) {
+type RowProps = { job: JobView; now: number | null; printer: PrinterView | null; open: boolean; fresh: boolean; onOpen: () => void; onPrint: () => void; onStop: () => void };
+function Row({ job, now, printer, open, fresh, onOpen, onPrint, onStop }: RowProps) {
   const { title, detail } = summary(job);
   const price = job.amount ?? job.estimate;
+  const paper = progress(job);
+  const going = paper.state === "busy" || paper.state === "trouble";
+  const left = job.files.filter((f) => !f.gone);
+  // One press is enough only when no file of the job needs somebody's hands.
+  const ready = printer !== null && left.length > 0 && (job.status === "received" || paper.state === "failed") && isActive(job.status) && left.every((f) => !obstacle(f, printer));
+  const act = going ? { icon: "close", label: "Stop", run: onStop, look: "bg-white hover:bg-counter active:bg-counter shadow-[inset_1px_0_0_var(--color-line)]" } as const : ready ? { icon: "print", label: paper.state === "failed" ? "Again" : "Print", run: onPrint, look: "bg-ink text-white hover:bg-[#34363d] active:bg-[#34363d]" } as const : null;
   return (
-    <li className={fresh ? "animate-arrive" : undefined}>
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-current={open || undefined}
-        className={`paper-${PAPER[job.status]} slip flex w-full text-left aria-[current]:outline-3 aria-[current]:outline-ink`}
-      >
-        <span className="stub-left digits flex w-24 shrink-0 items-center justify-center bg-(--paper) text-xl">{job.code}</span>
-        <span className="stub-right min-w-0 flex-1 bg-white py-2.5 pr-3 pl-4">
-          <span className="flex items-baseline gap-2">
-            <span className="min-w-0 flex-1 truncate font-semibold">{title}</span>
-            <span className="figures shrink-0 text-xs text-soft">{now && span(now - new Date(job.submittedAt).getTime())}</span>
-          </span>
-          <span className="mt-0.5 flex items-center gap-2 text-sm text-soft">
-            <span className="min-w-0 flex-1 truncate">{detail}</span>
-            {job.files.some((f) => f.locked) && <Icon name="lock" className="size-4" />}
-            {job.kind === "print" && job.note && <Icon name="chat" className="size-4" />}
-            {price !== null && <span className="figures shrink-0 font-semibold text-ink">{formatMoney(price)}</span>}
-          </span>
-          {!isActive(job.status) && <span className="text-xs font-semibold">{shopLabel(job.status, job.kind)}</span>}
+    <li className={`paper-${PAPER[job.status]} slip relative flex has-[[aria-current]]:outline-3 has-[[aria-current]]:outline-ink ${fresh ? "animate-arrive" : ""}`}>
+      <span aria-hidden="true" className={`stub-left digits flex shrink-0 items-center justify-center bg-(--paper) text-xl ${act ? "w-24 max-[24.5rem]:w-20 max-[24.5rem]:text-lg" : "w-24"}`}>{job.code}</span>
+      {/* The whole slip opens the job, with the Print button above it: a button inside a button is not allowed. */}
+      <button type="button" onClick={onOpen} aria-current={open || undefined} className={`stub-right min-w-0 flex-1 bg-white py-2.5 pr-3 pl-4 text-left max-[24.5rem]:pl-3.5 after:absolute after:inset-0 after:rounded-[10px] ${act ? "rounded-r-none" : ""}`}>
+        <span className="flex items-baseline gap-2">
+          <span className="sr-only">{job.code}</span>
+          <span className="min-w-0 flex-1 truncate font-semibold">{title}</span>
+          <span className="figures shrink-0 text-xs text-soft">{now && span(now - new Date(job.submittedAt).getTime()).replace("just ", "")}</span>
         </span>
+        <span className="mt-0.5 flex items-center gap-2 text-sm text-soft">
+          {going || paper.state === "failed" ? (
+            <span className={`flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-ink ${going && paper.state !== "trouble" ? "" : "-ml-1.5 rounded-sm bg-pink-pale px-1.5"}`}>
+              <Icon name={paper.state === "busy" ? "print" : "warn"} className={`size-4 ${paper.state === "busy" ? "animate-wait" : ""}`} />
+              <span className="truncate">{paper.state === "failed" ? "Not printed" : paper.title}</span>
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate">{detail}</span>
+          )}
+          {job.files.some((f) => f.locked) && <Icon name="lock" className="size-4" />}
+          {job.kind === "print" && job.note && <Icon name="chat" className="size-4" />}
+          {price !== null && !going && <span className="figures shrink-0 font-semibold text-ink">{formatMoney(price)}</span>}
+        </span>
+        {!isActive(job.status) && <span className="text-xs font-semibold">{shopLabel(job.status, job.kind)}</span>}
       </button>
+      {act && (
+        <button type="button" aria-label={`${act.label === "Again" ? "Print again" : act.label} ${job.code}`} onClick={(e) => e.detail < 2 && act.run()} className={`relative flex w-16 shrink-0 flex-col max-[24.5rem]:w-14 items-center justify-center gap-0.5 rounded-r-[10px] text-xs font-semibold transition-colors ${act.look}`}>
+          <Icon name={act.icon} className="size-6" />
+          {act.label}
+        </button>
+      )}
     </li>
   );
 }
 
 /** An empty list is where a new owner starts, so it shows the one thing worth doing: scan it yourself. */
-function Empty({ link, setup }: { link: string; setup: Setup }) {
+function Empty({ link, setup, connected }: { link: string; setup: Setup; connected: boolean }) {
   const steps = [
     { done: setup.prices, href: "/dashboard/settings#prices", text: "Add your print prices" },
     { done: setup.hours, href: "/dashboard/settings#hours", text: "Add your opening hours" },
     { done: setup.services, href: "/dashboard/services", text: "Choose the services you offer" },
+    { done: connected, href: "/dashboard/printer", text: "Connect your printer" },
     { done: false, href: "/dashboard/qr", text: "Print the QR poster" },
   ];
   return (

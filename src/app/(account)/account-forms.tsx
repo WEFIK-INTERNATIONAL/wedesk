@@ -6,11 +6,17 @@ import Link from "@/components/link";
 import { slugify } from "@/lib/slug";
 import { forgotAction, loginAction, registerAction, resetAction } from "./actions";
 
-export function LoginForm({ wasReset }: { wasReset: boolean }) {
+export function LoginForm({ wasReset, printer }: { wasReset: boolean; printer?: string }) {
   const [state, action, busy] = useActionState(loginAction, null);
   return (
     <form action={action} className="space-y-5">
       <h1 className="text-2xl">Log in to your shop</h1>
+      {printer && (
+        <>
+          <input type="hidden" name="printer" value={printer} />
+          <p className="rounded-md bg-yellow-pale px-4 py-3 text-sm font-semibold">WeDesk Printer wants to print for your shop. Log in to answer it.</p>
+        </>
+      )}
       <FormNote error={state?.errors.form} ok={wasReset && !state ? "Your password is changed. Log in with the new one." : undefined} />
       <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={state?.values?.email} error={state?.errors.email} />
       <Field label="Password" name="password" type="password" autoComplete="current-password" required error={state?.errors.password} />

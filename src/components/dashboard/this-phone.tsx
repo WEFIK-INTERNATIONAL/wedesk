@@ -81,7 +81,7 @@ function useMessages({ key, address }: Push) {
 }
 
 const HOW_ON_IPHONE = "On an iPhone this works once WeDesk is on your home screen: tap Share, then Add to Home Screen. Open WeDesk from there and log in.";
-const ASKED = "wedesk:asked-messages";
+export const ASKED = "wedesk:asked-messages";
 
 /** Offered once on the job list of a phone: a phone in a pocket cannot show a list. */
 export function MessagesCard({ push }: { push: Push }) {
