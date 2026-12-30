@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
 import { getComputer, printerView } from "./computers.ts";
 import { computers, files, getDb, jobs, shops, type Computer, type FileRow, type Shop, type Tx } from "./db/index.ts";
 import { asleep } from "./hours.ts";
@@ -47,6 +47,29 @@ export async function stopJob(shop: Shop, jobId: string) {
   await db.update(files).set({ printState: "stopping" }).where(and(mine, eq(files.printState, "printing")));
   const list = await db.select({ state: files.printState }).from(files).where(mine);
   if (list.length && list.every((f) => f.state === null || f.state === "failed")) await moveJob(shop, jobId, "processing", "received"); // nothing came out
+}
+
+/**
+ * Finished jobs whose paper is not coming, newest first. The shop took the money while it was still printing, so they are
+ * no longer on the list. A job that was stopped by hand is no news.
+ */
+export async function unprinted(shopId: string): Promise<{ id: string; code: string; note: PrintNote }[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: jobs.id, code: jobs.code, note: files.printNote })
+    .from(files)
+    .innerJoin(jobs, eq(jobs.id, files.jobId))
+    .where(
+      and(
+        eq(files.shopId, shopId),
+        eq(jobs.status, "completed"),
+        gt(files.printAt, sql`now() - interval '2 hours'`),
+        inArray(files.printState, ["printing", "failed"]),
+        ne(files.printNote, "stopped"),
+      ),
+    )
+    .orderBy(desc(files.printAt));
+  return rows.filter((row, i) => rows.findIndex((r) => r.id === row.id) === i).map((r) => ({ id: r.id, code: r.code!, note: r.note! }));
 }
 
 export async function printTest(shopId: string, which: "bw" | "color") {

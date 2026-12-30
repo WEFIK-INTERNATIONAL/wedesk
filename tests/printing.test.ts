@@ -355,6 +355,31 @@ test("printing without a click happens only when every condition holds", async (
   assert.equal(await goes(), false, "15 printed jobs are waiting for somebody");
 });
 
+test("a finished job whose paper never came is not forgotten", async () => {
+  const shop = await makeShop();
+  const pc = await connect(shop.id);
+  const [paid, fine, wrong] = [await send(shop.id, [{}, {}]), await send(shop.id), await send(shop.id)];
+  for (const j of [paid, fine, wrong]) {
+    await P.printJob(shop, j.id);
+    await J.moveJob(shop, j.id, "processing", "completed", { amount: 400, shopNote: "", paidBy: "cash" }); // paid while it was still printing
+  }
+  assert.deepEqual(await P.unprinted(shop.id), [], "still on its way");
+  const [a, b, c, d] = [(await pc.ask()).work!, (await pc.ask()).work!, (await pc.ask()).work!, (await pc.ask()).work!];
+  await pc.ask({ ready: false, reports: [{ file: a.file, state: "printing", note: "paper" }] });
+  assert.deepEqual(await P.unprinted(shop.id), [{ id: paid.id, code: paid.code, note: "paper" }], "out of paper right now");
+  await pc.ask({ ready: false, reports: [{ file: a.file, state: "done", note: null }, { file: b.file, state: "failed", note: "jam" }, { file: c.file, state: "done", note: null }, { file: d.file, state: "failed", note: "broken" }] });
+  await P.stopJob(shop, wrong.id);
+  assert.deepEqual((await P.unprinted(shop.id)).map((j) => [j.code, j.note]).sort(), [[paid.code, "jam"], [wrong.code, "broken"]].sort());
+  assert.equal((await look(shop.id, paid.id)).paidBy, "cash", "the money stays counted");
+
+  await P.printJob(shop, paid.id);
+  await pc.done((await pc.ask()).work!.file);
+  assert.deepEqual((await P.unprinted(shop.id)).map((j) => j.code), [wrong.code]);
+  await (await getDb()).update(files).set({ printAt: sql`now() - interval '3 hours'` }).where(eq(files.id, wrong.files[0]!));
+  assert.deepEqual(await P.unprinted(shop.id), [], "by now everybody knows");
+  assert.deepEqual(await P.unprinted((await makeShop()).id), []);
+});
+
 test("a test page goes through the same line", async () => {
   const shop = await makeShop();
   const pc = await connect(shop.id);

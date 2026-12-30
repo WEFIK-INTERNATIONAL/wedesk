@@ -25,8 +25,8 @@ export async function introduce(input: { name: string; version: string; printers
 /** What the owner is asked to accept. null when it took too long or was already answered. */
 export async function findRequest(code: string) {
   const db = await getDb();
-  const [found] = await db.select({ name: computers.name, code: computers.code, printers: computers.printers }).from(computers).where(and(eq(computers.code, code), unanswered));
-  return found ?? null;
+  const [found] = await db.select({ name: computers.name, printers: computers.printers }).from(computers).where(and(eq(computers.code, code), unanswered));
+  return found ? { ...found, code } : null;
 }
 
 /** Takes the computer into the shop, in place of the one it had. The owner's choices stay as far as they fit. */
