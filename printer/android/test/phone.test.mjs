@@ -262,6 +262,17 @@ then("goes on by itself after Android has ended it for want of memory, and after
   assert.equal(site.hellos.length, 1, "it is still connected");
 });
 
+then("comes back when Android has dropped only its service", async () => {
+  shell("input keyevent 3");
+  await wait(15_000);
+  const at = Date.now();
+  shell(`am stop-service -n ${APP}/.PrintService`);
+  const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
+  await job.press();
+  await ready(job, 90);
+  console.log(`dropped: printed after ${Math.round((Date.now() - at) / 1000)} seconds`);
+});
+
 then("comes back every time that Android ends it", async () => {
   const took = [], dropped = new Set();
   for (let i = 0; i < process.env.KILLS; i++) {
