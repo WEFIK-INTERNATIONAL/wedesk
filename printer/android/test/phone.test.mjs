@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { box, letter, pdf } from "../../test/pdf.mjs";
-import { computers, makeShop, open, printing, send, shops, state, until, wait, wake } from "../../test/site.mjs";
+import { computers, getDb, makeShop, open, printing, send, shops, state, tables, until, wait, wake } from "../../test/site.mjs";
 import { certificate, pretend } from "./printer.mjs";
 
 const here = import.meta.dirname;
@@ -210,6 +210,7 @@ then("prints with the screen off and the phone asleep", async () => {
 
 then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop is closed", async () => {
   await shops.updateShop(shop.id, { hours: Array(7).fill(null) });
+  await (await getDb()).update(tables.jobs).set({ changedAt: new Date(0) }); // whoever has printed within the last hour is still there
   await wake.wakeShop(shop.id);
   await until("nothing to do", () => site.asks.at(-1).answer.next === 300 || site.asks.at(-1).answer);
   shell(`input keyevent 3; ${down}`);
