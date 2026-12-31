@@ -215,8 +215,9 @@ then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop 
   await until("nothing to do", () => site.asks.at(-1).answer.next === 300 || site.asks.at(-1).answer);
   shell(`input keyevent 3; ${down}`);
   await wait(5000);
+  // The app stays awake for half a minute after somebody has opened it.
+  await until("nothing that keeps it awake", () => { const held = shell("dumpsys power | grep '_LOCK.*wedesk:print' || true"); if (held) console.log(held); return !held || held; }, 60);
   const since = Date.now();
-  assert.equal(shell("dumpsys power | grep -c '_LOCK.*wedesk:print' || true"), "0", "nothing keeps it awake");
   // An alarm makes it build a new line to Supabase. The question before that says that there is none.
   const woken = () => site.asks.find((a) => a.at > since && !a.ask.listening);
   await until("the alarm", () => Boolean(woken()) || site.asks.slice(-3).map((a) => [Math.round((a.at - since) / 1000), a.ask.listening]), 1100).catch((e) => { console.log(shell(`dumpsys alarm | grep -A3 ${APP}`)); throw e; });
