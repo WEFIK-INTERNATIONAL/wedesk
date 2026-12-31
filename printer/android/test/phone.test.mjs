@@ -210,24 +210,38 @@ then("prints with the screen off and the phone asleep", async () => {
   shell(up);
 });
 
-then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop is closed", async () => {
-  const held = () => shell("dumpsys power | grep '_LOCK.*wedesk:print' || true");
+const held = () => shell("dumpsys power | grep '_LOCK.*wedesk:print' || true");
+const opens = () => shops.updateShop(shop.id, { hours: Array(7).fill({ open: "00:00", close: "23:59" }) });
+async function closes() {
   assert.ok(held(), "it stays awake while the shop is open");
   await shops.updateShop(shop.id, { hours: Array(7).fill(null) });
   await (await getDb()).update(tables.jobs).set({ changedAt: new Date(0) }); // whoever has printed within the last hour is still there
   await wake.wakeShop(shop.id);
   await until("nothing to do", () => site.asks.at(-1).answer.next === 300 || site.asks.at(-1).answer);
-  shell(`input keyevent 3; ${down}`);
-  await wait(5000);
-  // The app stays awake for half a minute after somebody has opened it.
+  shell("input keyevent 3");
   await until("nothing that keeps it awake", () => !held() || held(), 60);
+}
+
+then("may sleep when the shop closes, and stays awake when it opens", async () => {
+  await closes();
+  await opens();
+  front(); // it stays awake for half a minute to ask the site, which says that the shop is open
+  await until("the shop is open", () => site.asks.at(-1).answer.next < 300 || site.asks.at(-1).answer);
+  await wait(40_000);
+  assert.ok(held(), "also when the half minute is over");
+});
+
+then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop is closed", async () => {
+  await closes();
+  shell(down);
+  await wait(5000);
   const since = Date.now();
   // An alarm makes it build a new line to Supabase. The question before that says that there is none.
   const woken = () => site.asks.find((a) => a.at > since && !a.ask.listening);
   await until("the alarm", () => Boolean(woken()) || site.asks.slice(-3).map((a) => [Math.round((a.at - since) / 1000), a.ask.listening]), 1100).catch((e) => { console.log(shell(`dumpsys alarm | grep -A3 ${APP}`)); throw e; });
   console.log(`woke up after ${Math.round((woken().at - since) / 1000)} seconds`);
   assert.ok(woken().at - since > 500_000, "not by the alarm");
-  await shops.updateShop(shop.id, { hours: Array(7).fill({ open: "00:00", close: "23:59" }) });
+  await opens();
   shell(up);
 }, { skip: !process.env.NIGHT });
 
