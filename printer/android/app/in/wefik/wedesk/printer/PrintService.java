@@ -31,7 +31,7 @@ import java.util.List;
 public final class PrintService extends Service implements Screen {
     private static final String CHANNEL = "printer";
     /** How long the alarm waits while there may be work, and while the shop is closed. */
-    private static final long OFTEN = (Build.VERSION.SDK_INT < 31 ? 1 : 10) * 60_000, RARELY = 10 * 60_000;
+    private static final long OFTEN = 60_000, RARELY = 10 * 60_000;
 
     /** What the screen may do. */
     final class Local extends Binder {
@@ -75,7 +75,6 @@ public final class PrintService extends Service implements Screen {
         NotificationChannel channel = new NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
-        startForeground(1, note("One moment.", true));
 
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wedesk:print");
         awake.setReferenceCounted(false);
@@ -89,9 +88,17 @@ public final class PrintService extends Service implements Screen {
         ConnectivityManager networks = getSystemService(ConnectivityManager.class);
         networks.registerDefaultNetworkCallback(internet);
         networks.registerNetworkCallback(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), near);
+
+        try {
+            startForeground(1, note("One moment.", true));
+        } catch (IllegalStateException e) { // from Android 12 on it is not always allowed to come back like this. The alarm is
+            gone = true;
+            stopSelf();
+        }
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
+        if (gone) return START_NOT_STICKY;
         boolean connect = intent != null && intent.hasExtra("connect");
         if (!connect && !Worker.needed(new Prefs(this))) { // Android has started it again, but it belongs to no shop
             stopSelf();
@@ -156,12 +163,15 @@ public final class PrintService extends Service implements Screen {
 
     /**
      * As long as this phone belongs to a shop there is an alarm on its way. It wakes a sleeping phone, and it brings the app
-     * back: up to Android 11, Android often drops a service that it has ended for want of memory, instead of starting it again.
+     * back when Android has ended it for want of memory. Android mostly does that itself, but up to Android 11 it often drops
+     * the service again at once, and later ones may refuse to show it. Only an exact alarm is always allowed to start it.
      */
     private void again(long ms) {
         AlarmManager alarms = getSystemService(AlarmManager.class);
-        if (Worker.needed(new Prefs(this))) alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, alarm());
-        else alarms.cancel(alarm());
+        long at = SystemClock.elapsedRealtime() + ms;
+        if (!Worker.needed(new Prefs(this))) alarms.cancel(alarm());
+        else if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm());
+        else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm());
     }
 
     private PendingIntent alarm() { return PendingIntent.getForegroundService(this, 1, new Intent(this, PrintService.class), PendingIntent.FLAG_IMMUTABLE); }

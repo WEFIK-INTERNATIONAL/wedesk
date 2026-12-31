@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const OLDEST = 26;
 /** Only called after a look at Build.VERSION.SDK_INT. */
-const GUARDED = ["android/net/nsd/NsdServiceInfo.getHostAddresses()", "android/app/Notification$Builder.setForegroundServiceBehavior(I)"];
+const GUARDED = ["android/net/nsd/NsdServiceInfo.getHostAddresses()", "android/app/Notification$Builder.setForegroundServiceBehavior(I)", "android/app/AlarmManager.canScheduleExactAlarms()"];
 /** As old as Java, but the list only has it under the name of a class that nobody can use. */
 const OLD = ["java/lang/StringBuilder.setLength(I)"];
 
