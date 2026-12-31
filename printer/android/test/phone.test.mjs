@@ -73,6 +73,7 @@ before(async () => {
 });
 after(async () => {
   console.log(log());
+  if (api >= 30) console.log(shell(`dumpsys activity exit-info ${APP} | grep -E "timestamp|description|reason" | grep -v isolated`)); // why it was ended, each time
   for (const s of [site, jet]) s?.close();
   setTimeout(() => process.exit(), 3000).unref();
 });
