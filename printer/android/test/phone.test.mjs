@@ -47,6 +47,8 @@ const front = () => shell(`am start -n ${APP}/.MainActivity`);
 const log = (...more) => adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "DEBUG:F", "ActivityManager:W", ...more, "*:S").toString().slice(-8000);
 /** As Android does it when it needs the memory, and perhaps already has done. */
 const end = () => shell(`p=$(pidof ${APP}); [ -z "$p" ] || kill -9 $p`);
+/** Up to Android 11 a service that is coming back is often dropped at once, because its app counts as idle for a moment. */
+const drop = () => { end(); shell(`am make-uid-idle ${APP}`); };
 const install = () => adb("install", "-r", path.join(here, "../build/WeDesk-Printer.apk"));
 const down = "svc power stayon false; dumpsys battery unplug; input keyevent 223; dumpsys deviceidle enable; dumpsys deviceidle force-idle";
 const up = "dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent 224; input keyevent 82";
@@ -209,6 +211,8 @@ then("prints with the screen off and the phone asleep", async () => {
 });
 
 then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop is closed", async () => {
+  const held = () => shell("dumpsys power | grep '_LOCK.*wedesk:print' || true");
+  assert.ok(held(), "it stays awake while the shop is open");
   await shops.updateShop(shop.id, { hours: Array(7).fill(null) });
   await (await getDb()).update(tables.jobs).set({ changedAt: new Date(0) }); // whoever has printed within the last hour is still there
   await wake.wakeShop(shop.id);
@@ -216,7 +220,7 @@ then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop 
   shell(`input keyevent 3; ${down}`);
   await wait(5000);
   // The app stays awake for half a minute after somebody has opened it.
-  await until("nothing that keeps it awake", () => { const held = shell("dumpsys power | grep '_LOCK.*wedesk:print' || true"); if (held) console.log(held); return !held || held; }, 60);
+  await until("nothing that keeps it awake", () => !held() || held(), 60);
   const since = Date.now();
   // An alarm makes it build a new line to Supabase. The question before that says that there is none.
   const woken = () => site.asks.find((a) => a.at > since && !a.ask.listening);
@@ -230,16 +234,33 @@ then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop 
 then("goes on by itself after Android has ended it for want of memory, and after an update", async () => {
   shell("input keyevent 3"); // home, so that nobody looks at it
   await wait(15_000); // for some seconds an app that was on the screen may do more than others
-  for (const over of [end, install]) {
-    const before = shell(`pidof ${APP}`);
+  for (const over of api < 31 ? [end, drop, install] : [end, install]) {
+    const before = shell(`pidof ${APP}`), at = Date.now();
     over();
     const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
     await job.press();
-    await ready(job, 120);
+    await ready(job, 150);
+    console.log(`"${over.name}": printed after ${Math.round((Date.now() - at) / 1000)} seconds`);
     assert.notEqual(shell(`pidof ${APP}`), before);
   }
   assert.equal(site.hellos.length, 1, "it is still connected");
 });
+
+then("comes back every time that Android ends it", async () => {
+  const took = [];
+  for (let i = 0; i < process.env.KILLS; i++) {
+    shell("input keyevent 3");
+    await wait(62_000); // when it is ended twice within a minute, Android waits longer on purpose
+    const at = Date.now();
+    end();
+    const back = () => site.asks.find((a) => a.at > at && a.ask.fresh);
+    await until("it asks again", () => Boolean(back()), 150).catch(() => {});
+    took.push(back() ? Math.round((back().at - at) / 1000) : "never");
+    if (!back()) front(), await wait(5000);
+  }
+  console.log(`came back after ${took.join(", ")} seconds`);
+  assert.ok(!took.includes("never"));
+}, { skip: !process.env.KILLS });
 
 then("goes on by itself after the phone was switched off", async () => {
   healthy(); // a restart forgets it

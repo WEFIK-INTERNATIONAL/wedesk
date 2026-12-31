@@ -30,6 +30,8 @@ import java.util.List;
  */
 public final class PrintService extends Service implements Screen {
     private static final String CHANNEL = "printer";
+    /** How long the alarm waits while there may be work, and while the shop is closed. */
+    private static final long OFTEN = (Build.VERSION.SDK_INT < 31 ? 1 : 10) * 60_000, RARELY = 10 * 60_000;
 
     /** What the screen may do. */
     final class Local extends Binder {
@@ -53,6 +55,7 @@ public final class PrintService extends Service implements Screen {
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock wifi;
     private boolean busy; // it has to stay awake
+    private volatile boolean gone; // Android has ended it, perhaps while it was asking the site
     private final ConnectivityManager.NetworkCallback internet = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network n) { worker.awake(); }
     };
@@ -94,11 +97,7 @@ public final class PrintService extends Service implements Screen {
         else if (!Worker.needed(new Prefs(this))) { // Android has started it again, but it belongs to no shop
             stopSelf();
             return START_NOT_STICKY;
-        } else if (!busy) { // the alarm of a phone that may sleep
-            awake.acquire(30_000);
-            worker.awake();
-            sleep();
-        }
+        } else stir();
         return START_STICKY;
     }
 
@@ -109,11 +108,15 @@ public final class PrintService extends Service implements Screen {
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(near);
         worker.stop();
         finder.stop();
-        hold(false);
-        getSystemService(AlarmManager.class).cancel(alarm());
+        synchronized (this) {
+            hold(false);
+            again(0);
+            gone = true;
+        }
     }
 
     @Override public void show(Screen.State state) {
+        if (gone) return;
         last = state;
         hold(state.awake);
         Screen s = screen;
@@ -127,21 +130,36 @@ public final class PrintService extends Service implements Screen {
     /** A sleeping phone hears nothing. It may sleep while the shop is closed. */
     @SuppressLint("WakelockTimeout") // the site says when the shop is closed
     private synchronized void hold(boolean on) {
-        if (on == busy) return;
-        busy = on;
-        if (on) {
-            getSystemService(AlarmManager.class).cancel(alarm());
+        if (gone) return;
+        if (on && !busy) {
             awake.acquire();
             wifi.acquire();
-        } else {
+        } else if (!on && busy) {
             if (awake.isHeld()) awake.release();
             wifi.release();
-            sleep();
         }
+        busy = on;
+        again(on ? OFTEN : RARELY);
     }
 
-    /** Asks the site again in ten minutes: the shop may have opened. A sleeping phone wakes up for this. */
-    private void sleep() { getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 10 * 60_000, alarm()); }
+    /** The alarm, or somebody has opened the app. A phone that may sleep gets half a minute to ask the site: the shop may have opened. */
+    private synchronized void stir() {
+        if (!busy) {
+            awake.acquire(30_000);
+            worker.awake();
+        }
+        again(busy ? OFTEN : RARELY);
+    }
+
+    /**
+     * As long as this phone belongs to a shop there is an alarm on its way. It wakes a sleeping phone, and it brings the app
+     * back: up to Android 11, Android often drops a service that it has ended for want of memory, instead of starting it again.
+     */
+    private void again(long ms) {
+        AlarmManager alarms = getSystemService(AlarmManager.class);
+        if (Worker.needed(new Prefs(this))) alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, alarm());
+        else alarms.cancel(alarm());
+    }
 
     private PendingIntent alarm() { return PendingIntent.getForegroundService(this, 1, new Intent(this, PrintService.class), PendingIntent.FLAG_IMMUTABLE); }
 
