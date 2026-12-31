@@ -268,7 +268,7 @@ then("comes back when Android has dropped only its service", async () => {
   shell("input keyevent 3");
   await wait(15_000);
   const at = Date.now();
-  shell(`am stop-service -n ${APP}/.PrintService`);
+  shell(`am stop-service -n ${APP}/.PrintService || true`); // it says "Service stopped" and calls that an error
   const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
   await job.press();
   await ready(job, 90);
