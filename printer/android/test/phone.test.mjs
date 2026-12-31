@@ -74,7 +74,6 @@ before(async () => {
 });
 after(async () => {
   console.log(log());
-  if (api >= 30) console.log(shell(`dumpsys activity exit-info ${APP} | grep -E "timestamp|description|reason" | grep -v isolated`)); // why it was ended, each time
   for (const s of [site, jet]) s?.close();
   setTimeout(() => process.exit(), 3000).unref();
 });
@@ -90,7 +89,8 @@ test("connects to a shop", async () => {
   end(); // a phone with little memory makes room for the browser
   await wait(1000);
   front();
-  await find(`${site.hellos[0].code.slice(0, 4)} ${site.hellos[0].code.slice(4)}`);
+  const code = `${site.hellos[0].code.slice(0, 4)} ${site.hellos[0].code.slice(4)}`;
+  await find(code).catch(() => (front(), find(code)));
   picture("2-accept");
   console.log(`it calls itself "${site.hellos[0].name}"`);
   assert.ok(await computers.acceptComputer(shop.id, site.hellos[0].code));
@@ -293,7 +293,8 @@ then("comes back every time that Android ends it", async () => {
 }, { skip: !process.env.KILLS });
 
 then("goes on by itself after the phone was switched off", async () => {
-  healthy(); // a restart forgets it
+  if (api >= 30) console.log(shell(`dumpsys activity exit-info ${APP} | grep reason= | grep -v DrawService | sort | uniq -c`)); // why Android has ended it so far
+  healthy(); // a restart forgets both
   adb("reboot");
   await wait(5000);
   adb("wait-for-device");
