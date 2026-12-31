@@ -156,4 +156,4 @@ printJob(shop, jobId, fileId?): Promise<boolean>; stopJob(shopId, jobId); printT
 
 - [x] Put the tested exe into `public/`, test that it belongs to the source, full test run, review by fresh eyes, push, look at the live site.
 
-Done on 30 December 2026. What the plan did not foresee: an Android app for shops without a computer, `printer/android/`, built the same way and tested on emulated Android 8 and 15. It goes to `public/` as soon as it has its signature. Open are a real printer and a real phone.
+Done on 30 December 2026. What the plan did not foresee: an Android app for shops without a computer, `printer/android/`, built the same way, tested on every emulated Android from 8 to 16 and live since 31 December 2026. Open are a real printer and a real phone.
