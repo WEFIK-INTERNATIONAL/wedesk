@@ -238,6 +238,7 @@ final class Worker {
         }
         Map<String, Object> answer = site.ask(key, question);
         synchronized (lock) { reports.removeAll(sent); }
+        if (!running) return -1; // Android has ended it in the meantime
         told = list;
         if (answer.get("shop") == null) return 3; // the owner is still looking at the code
 

@@ -16,9 +16,9 @@ const { WebSocketServer } = createRequire(import.meta.url)("next/dist/compiled/w
 
 const body = async (req) => { const parts = []; for await (const p of req) parts.push(p); return parts.length ? JSON.parse(Buffer.concat(parts)) : null; };
 
-/** `down` plays "no internet", `lose` an answer that never arrives. `asks` keeps what the program said and was told. */
+/** `down` plays "no internet", `lose` an answer that never arrives, `slow` one that takes so many milliseconds. `asks` keeps what the program said and was told. */
 export async function open(port) {
-  const site = { asks: [], hellos: [], goodbyes: 0, opened: [], down: false, lose: false, listeners: new Map(), exe: null, base: `http://127.0.0.1:${port}` };
+  const site = { asks: [], hellos: [], goodbyes: 0, opened: [], down: false, lose: false, slow: 0, listeners: new Map(), exe: null, base: `http://127.0.0.1:${port}` };
   process.env.REALTIME_URL = site.base;
   process.env.SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test";
 
@@ -53,6 +53,7 @@ export async function open(port) {
         if (answer.listen) answer.listen.url = answer.listen.url.replace("127.0.0.1", req.headers.host.split(":")[0]); // a pretend phone knows us under another address
         site.asks.push({ at: Date.now(), ask, answer });
         if (site.lose && answer.work) { site.lose = false; return req.socket.destroy(); }
+        if (site.slow) await wait(site.slow);
         return send(200, answer);
       }
       const found = await printing.openPrinting(from.shop.id, pathname.split("/").at(-1));

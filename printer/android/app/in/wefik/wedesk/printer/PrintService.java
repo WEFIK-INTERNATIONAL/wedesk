@@ -54,7 +54,7 @@ public final class PrintService extends Service implements Screen {
     private NetFinder finder;
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock wifi;
-    private boolean busy; // it has to stay awake
+    private boolean started, busy; // busy: it has to stay awake
     private volatile boolean gone; // Android has ended it, perhaps while it was asking the site
     private final ConnectivityManager.NetworkCallback internet = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network n) { worker.awake(); }
@@ -85,7 +85,6 @@ public final class PrintService extends Service implements Screen {
         Prefs memory = new Prefs(this);
         finder = new NetFinder(this);
         worker = new Worker(site(this, memory), version(), Build.MANUFACTURER.equalsIgnoreCase("unknown") ? Build.MODEL : name(Build.MANUFACTURER, Build.MODEL), memory, finder, new SafeDrawer(this), this);
-        worker.start();
 
         ConnectivityManager networks = getSystemService(ConnectivityManager.class);
         networks.registerDefaultNetworkCallback(internet);
@@ -93,11 +92,15 @@ public final class PrintService extends Service implements Screen {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        if (intent != null && intent.hasExtra("connect")) worker.connect();
-        else if (!Worker.needed(new Prefs(this))) { // Android has started it again, but it belongs to no shop
+        boolean connect = intent != null && intent.hasExtra("connect");
+        if (!connect && !Worker.needed(new Prefs(this))) { // Android has started it again, but it belongs to no shop
             stopSelf();
             return START_NOT_STICKY;
-        } else stir();
+        }
+        if (!started) worker.start(); // not in onCreate(): up to Android 11 a service is sometimes created only to be dropped at once
+        started = true;
+        if (connect) worker.connect();
+        else stir();
         return START_STICKY;
     }
 

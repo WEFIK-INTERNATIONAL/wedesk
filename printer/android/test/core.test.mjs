@@ -316,6 +316,22 @@ test("the wake-up line stays open when there is always something to hear", async
   assert.ok(site.beats > 0, "Supabase hangs up on somebody who says nothing for a minute");
 });
 
+test("ended while the site is still answering, it opens no line any more", async () => {
+  await stop();
+  await until("no line", () => site.listeners.size === 0);
+  site.slow = 1500;
+  const before = site.asks.length;
+  start();
+  await until("a question", () => site.asks.length > before);
+  tell("end");
+  await wait(3000);
+  site.slow = 0;
+  assert.equal(site.listeners.size, 0);
+  await stop();
+  start();
+  await until("the wake-up line", () => site.listeners.size === 1 || site.listeners.size);
+});
+
 test("CUPS' own pretend printer understands us", { skip: !["/usr/sbin/ippeveprinter", "/usr/bin/ippeveprinter"].some(existsSync) }, async () => {
   const dir = mkdtempSync(path.join(tmp, "cups-"));
   const cups = spawn("ippeveprinter", ["-2", "-s", "60,60", "-r", "off", "-n", "localhost", "-p", "4250", "-k", "-d", dir, "-f", "image/pwg-raster,image/jpeg", "CUPS"], { stdio: "ignore", env: { ...process.env, PATH: `${process.env.PATH}:/usr/sbin` } });

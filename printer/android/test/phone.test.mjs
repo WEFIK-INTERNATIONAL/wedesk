@@ -47,8 +47,8 @@ const front = () => shell(`am start -n ${APP}/.MainActivity`);
 const log = (...more) => adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "DEBUG:F", "ActivityManager:W", ...more, "*:S").toString().slice(-8000);
 /** As Android does it when it needs the memory, and perhaps already has done. */
 const end = () => shell(`p=$(pidof ${APP}); [ -z "$p" ] || kill -9 $p`);
-/** Up to Android 11 a service that is coming back is often dropped at once, because its app counts as idle for a moment. */
-const drop = () => { end(); shell(`am make-uid-idle ${APP}`); };
+/** As it really happens: somebody opens another app, the memory runs short, and Android is busy while ours comes back. Up to Android 11 it then often drops our service again. */
+const crowd = () => shell(`p=$(pidof ${APP}); [ -z "$p" ] || kill -9 $p; sleep 0.8; for s in "" WIFI_ DATE_ DISPLAY_ SOUND_ LOCALE_ SECURITY_ ACCESSIBILITY_; do am start -a android.settings.\${s}SETTINGS > /dev/null 2>&1; done`);
 const install = () => adb("install", "-r", path.join(here, "../build/WeDesk-Printer.apk"));
 const down = "svc power stayon false; dumpsys battery unplug; input keyevent 223; dumpsys deviceidle enable; dumpsys deviceidle force-idle";
 const up = "dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent 224; input keyevent 82";
@@ -234,7 +234,7 @@ then("a sleeping phone wakes up by itself every 10 to 18 minutes while the shop 
 then("goes on by itself after Android has ended it for want of memory, and after an update", async () => {
   shell("input keyevent 3"); // home, so that nobody looks at it
   await wait(15_000); // for some seconds an app that was on the screen may do more than others
-  for (const over of api < 31 ? [end, drop, install] : [end, install]) {
+  for (const over of [end, crowd, install]) {
     const before = shell(`pidof ${APP}`), at = Date.now();
     over();
     const job = await send(shop, [{ bytes: pdf([{ draw: letter(1) }]) }]);
@@ -252,7 +252,7 @@ then("comes back every time that Android ends it", async () => {
     shell("input keyevent 3");
     await wait(62_000); // when it is ended twice within a minute, Android waits longer on purpose
     const at = Date.now();
-    end();
+    crowd();
     const back = () => site.asks.find((a) => a.at > at && a.ask.fresh);
     await until("it asks again", () => Boolean(back()), 150).catch(() => {});
     took.push(back() ? Math.round((back().at - at) / 1000) : "never");
