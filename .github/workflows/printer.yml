@@ -52,7 +52,7 @@ jobs:
         include:
           - { api: 26, image: default, arch: x86_64, abi: x86_64 }
           - { api: 30, image: google_apis, arch: x86, abi: armeabi-v7a }
-          - { api: 35, image: google_apis_ps16k, arch: x86_64, abi: arm64-v8a }
+          - { api: 36, image: google_apis_ps16k, arch: x86_64, abi: arm64-v8a } # the same image of API 35 freezes now and then
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
