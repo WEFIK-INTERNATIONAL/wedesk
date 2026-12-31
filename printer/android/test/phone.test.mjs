@@ -52,8 +52,9 @@ const crowd = () => shell(`p=$(pidof ${APP}); [ -z "$p" ] || kill -9 $p; sleep 0
 const install = () => adb("install", "-r", path.join(here, "../build/WeDesk-Printer.apk"));
 const down = "svc power stayon false; dumpsys battery unplug; input keyevent 223; dumpsys deviceidle enable; dumpsys deviceidle force-idle";
 const up = "dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent 224; input keyevent 82";
-const ready = (job, seconds = 60) => until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; }, seconds);
-const healthy = () => assert.ok(!shell("logcat -d -b crash").includes(APP), "it never crashed");
+const ready = (job, seconds = 60) => until("ready", async () => { const s = await state(shop, job); return s.status === "ready" || s; }, seconds).catch((e) => { console.log(crash()); throw e; });
+const crash = () => shell(`logcat -d -b crash | grep -B3 -A30 ${APP} | tail -60 || true`);
+const healthy = () => assert.equal(crash(), "", "it never crashed");
 const near = (got, want, by = 4) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${got} instead of ${want}`);
 
 let site, shop, jet, connected = false;
@@ -225,6 +226,7 @@ async function closes() {
 then("may sleep when the shop closes, and stays awake when it opens", async () => {
   await closes();
   await opens();
+  await wait(12_000); // from Android 14 on it takes a while until the app has really left the screen
   front(); // it stays awake for half a minute to ask the site, which says that the shop is open
   await until("the shop is open", () => site.asks.at(-1).answer.next < 300 || site.asks.at(-1).answer);
   await wait(40_000);
