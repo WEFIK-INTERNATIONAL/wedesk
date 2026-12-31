@@ -64,7 +64,8 @@ before(async () => {
   site = await open(4222);
   shop = await makeShop();
   jet = await pretend(4231);
-  adb("root"); // or it may not end an app, and on old ones not call out names in the network
+  // Or it may not end an app, and on old ones not call out names in the network. A phone that has just started may refuse it at first.
+  await until("a shell with all rights", () => { try { adb("root"); return true; } catch (e) { return e.message; } }, 60);
   adb("wait-for-device");
   install();
   if (api >= 33) shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
