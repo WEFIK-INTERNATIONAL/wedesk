@@ -58,3 +58,5 @@ The Windows program has no paid signature. Windows warns when it is opened for t
 Android asks before it installs an app that does not come from its store. From 2027 on Google wants to know everybody who hands out such apps by name, also in India.
 
 The app targets Android 16 (API 36). An app that targets Android 17 or later needs one more permission, `ACCESS_LOCAL_NETWORK`, before it may talk to a printer.
+
+Phones that are short of memory end the app now and then. Mostly Android starts it again by itself, and when it does not, an exact alarm does, within a minute. That is what the permission `USE_EXACT_ALARM` is for. Google Play allows it only for clocks and calendars. An app for Google Play would have to do without it and insist on the battery permission instead, which also lets it come back.
