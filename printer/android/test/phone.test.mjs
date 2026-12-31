@@ -261,7 +261,7 @@ then("goes on by itself after Android has ended it for want of memory, and after
 });
 
 then("comes back every time that Android ends it", async () => {
-  const took = [];
+  const took = [], dropped = new Set();
   for (let i = 0; i < process.env.KILLS; i++) {
     shell("input keyevent 3");
     await wait(62_000); // when it is ended twice within a minute, Android waits longer on purpose
@@ -271,8 +271,9 @@ then("comes back every time that Android ends it", async () => {
     await until("it asks again", () => Boolean(back()), 150).catch(() => {});
     took.push(back() ? Math.round((back().at - at) / 1000) : "never");
     if (!back()) front(), await wait(5000);
+    for (const line of shell("logcat -d | grep 'Stopping service due to app idle.*PrintService' || true").split("\n").filter(Boolean)) dropped.add(line);
   }
-  console.log(`came back after ${took.join(", ")} seconds`);
+  console.log(`came back after ${took.join(", ")} seconds, though Android dropped it ${dropped.size} times`);
   assert.ok(!took.includes("never"));
 }, { skip: !process.env.KILLS });
 
