@@ -2,6 +2,8 @@
 
 WeDesk already works on your own computer with nothing else installed (see [README.md](README.md)). This guide puts it on the internet without paying anything. [When clients come](#when-clients-come) says what to change later.
 
+Everything after that is in the [handbook](docs/HANDBOOK.md): how WeDesk works, what has to be done and when, and what to do when something breaks. Shop owners and customers have a help page of their own at `https://wedesk.wefik.in/help`.
+
 You create each account yourself. Nothing in this project creates or links one for you.
 
 Limits and prices were checked on 24 December 2026. Look at the provider's page before you decide.
@@ -154,10 +156,10 @@ Sending, opening and deleting files was tested on a real Supabase project on 28 
 **Backups.** The free Supabase plan makes none. Save a copy every week. Take the *Session pooler* address (port `5432`) from **Connect**, and use version 17 or newer of the PostgreSQL tools, because Supabase runs version 17 and older tools refuse it:
 
 ```bash
-pg_dump "SESSION-POOLER-ADDRESS" --schema=public --file=wedesk-backup.sql
+pg_dump "SESSION-POOLER-ADDRESS" --schema=public --schema=drizzle --no-owner --no-privileges --file=wedesk-backup.sql
 ```
 
-The file contains shop owners' and customers' details, so keep it private and delete old copies. Customers' files are left out on purpose. They are meant to disappear.
+The file contains shop owners' and customers' details, so keep it private and delete old copies. Customers' files are left out on purpose. They are meant to disappear. The handbook says how to [bring a backup back](docs/HANDBOOK.md#make-a-backup-and-bring-it-back).
 
 **A paused Supabase project.** This should not happen (see step 3), and Supabase sends an email about a week before. If it does, open the project in the dashboard and press **Resume project** within a year. Nothing is lost.
 

@@ -25,10 +25,14 @@ export default function Home() {
           <a href="#demo" className="btn btn-quiet hidden md:inline-flex">
             How it works
           </a>
-          <a href="#questions" className="btn btn-quiet hidden sm:inline-flex">
+          <a href="#questions" className="btn btn-quiet hidden md:inline-flex">
             Questions
           </a>
-          <Link href="/login" className="btn btn-quiet shrink-0 whitespace-nowrap">
+          {/* No room next to "Log in" on the smallest phones. It is in the footer too. */}
+          <Link href="/help" className="btn btn-quiet hidden shrink-0 max-sm:px-2.5 min-[22.5rem]:inline-flex">
+            Help
+          </Link>
+          <Link href="/login" className="btn btn-quiet shrink-0 whitespace-nowrap max-sm:px-2.5">
             Log in
           </Link>
           <Link href="/register" className="btn hidden sm:inline-flex">
@@ -90,6 +94,9 @@ export default function Home() {
           <span className="mr-auto flex">
             <Logo />
           </span>
+          <Link href="/help" className="py-2.5 underline-offset-4 hover:underline">
+            Help
+          </Link>
           <Link href="/privacy" className="py-2.5 underline-offset-4 hover:underline">
             Privacy
           </Link>
@@ -356,7 +363,16 @@ function Questions() {
   return (
     <section id="questions" className="-scroll-mt-20 bg-white px-4 py-20 sm:py-28">
       <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[1fr_1.6fr]">
-        <h2 className="text-3xl">Questions shop owners ask</h2>
+        <div>
+          <h2 className="text-3xl">Questions shop owners ask</h2>
+          <p className="mt-4">
+            Every button and every problem is explained in the{" "}
+            <Link href="/help" className="link">
+              help
+            </Link>
+            .
+          </p>
+        </div>
         <div className={`border-t-2 border-ink ${css.answers}`}>
           {list.map(([q, a]) => (
             <details key={q} className="group border-b border-edge">

@@ -2,6 +2,7 @@
 export const en = {
   language: "Language",
   back: "Back",
+  help: "Help",
 
   open_until: "Open now, till {time}",
   opens_today: "Closed now. Opens at {time}",

@@ -14,6 +14,7 @@ const PAGES: { href: string; label: string; icon: IconName }[] = [
   { href: "/dashboard/qr", label: "QR code", icon: "qr" },
   { href: "/dashboard/settings", label: "Settings", icon: "gear" },
 ];
+const HELP = { href: "/help", label: "Help", icon: "help" } as const;
 
 type Props = { shop: { name: string; slug: string; paused: boolean; colorOn: boolean; hasColor: boolean }; children: ReactNode };
 
@@ -26,13 +27,17 @@ export function Shell({ shop, children }: Props) {
         <p className="wide min-w-0 flex-1 truncate leading-tight lg:flex-none lg:bg-(--board) lg:px-5 lg:py-6 lg:text-lg lg:leading-tight lg:whitespace-normal lg:text-(--board-ink)">{shop.name}</p>
         <nav aria-label="Main" className="hidden px-3 py-4 lg:block">
           <ul className="space-y-1">
-            {PAGES.map((p) => (
+            {[...PAGES, HELP].map((p) => (
               <li key={p.href}>
                 <NavLink page={p} here={path === p.href} />
               </li>
             ))}
           </ul>
         </nav>
+        {/* On a phone the bar at the bottom is full, so help stands at the top. */}
+        <Link href={HELP.href} aria-label={HELP.label} className="-mr-1 grid size-11 shrink-0 place-content-center rounded-md lg:hidden">
+          <Icon name={HELP.icon} className="size-6" />
+        </Link>
         <Intake shop={shop} />
         <p className="mt-auto hidden items-center gap-2 p-5 text-xs text-soft lg:flex">
           <Mark className="size-5" /> WeDesk
@@ -57,7 +62,7 @@ export function Shell({ shop, children }: Props) {
   );
 }
 
-function NavLink({ page, here }: { page: (typeof PAGES)[number]; here: boolean }) {
+function NavLink({ page, here }: { page: (typeof PAGES)[number] | typeof HELP; here: boolean }) {
   return (
     <Link href={page.href} aria-current={here ? "page" : undefined} className="flex min-h-11 items-center gap-3 rounded-md px-3 font-medium hover:bg-counter aria-[current]:bg-ink aria-[current]:font-semibold aria-[current]:text-white">
       <Icon name={page.icon} />

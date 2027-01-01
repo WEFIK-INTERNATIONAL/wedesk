@@ -8,6 +8,9 @@ export default function AccountLayout({ children }: LayoutProps<"/">) {
         <Logo />
       </Link>
       <div className="mt-8 w-full max-w-md rounded-lg bg-white p-6 sm:p-8">{children}</div>
+      <Link href="/help" className="link mt-3 p-2.5 text-sm">
+        Help
+      </Link>
     </main>
   );
 }

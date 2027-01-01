@@ -24,8 +24,11 @@ export default async function ShopLayout({ children, params }: LayoutProps<"/s/[
         <InAppNotice />
         <LanguageSwitch />
         {children}
-        <footer className="mx-auto mt-auto w-full max-w-xl px-4 pt-12 pb-8 text-center text-xs">
-          <Link href="/" className="underline-offset-2 hover:underline">
+        <footer className="mx-auto mt-auto flex w-full max-w-xl flex-wrap justify-center px-4 pt-12 pb-8 text-xs">
+          <Link href={`/s/${slug}/help`} className="link p-2.5">
+            {say("help")}
+          </Link>
+          <Link href="/" className="p-2.5 underline-offset-2 hover:underline">
             {say("made_with")}
           </Link>
         </footer>

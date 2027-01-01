@@ -4,6 +4,7 @@ import type { Dict } from "./index.ts";
 export const bn: Dict = {
   language: "ভাষা",
   back: "ফিরে যান",
+  help: "সাহায্য",
 
   open_until: "এখন খোলা, {time} পর্যন্ত",
   opens_today: "এখন বন্ধ। {time}-এ খুলবে",

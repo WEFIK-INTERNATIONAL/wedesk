@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { accept, choose, disconnect, refuse, testPage } from "@/app/dashboard/printer/actions";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import { Qr } from "@/components/qr";
 import type { TestPage } from "@/lib/db";
 import { APP, AUTO, isPrinting, PROGRAM, type Printer, type PrinterView, type System } from "@/lib/printer";
@@ -85,7 +86,7 @@ function Install({ address }: { address: string }) {
         <>
           <p className="mt-4 text-soft">For every printer that works with a Windows 10 or 11 computer, by cable or by Wi-Fi. You press Print on that computer or on any phone.</p>
           {here === "windows" ? (
-            <Steps file={PROGRAM.file} label="Download for Windows">
+            <Steps file={PROGRAM.file} label="Download for Windows" help="/help#windows-warns">
               <li>Download it. If the browser says the file is not downloaded often, choose <b>Keep</b>.</li>
               <li>Open it. Windows does not know it yet and shows a blue window. Press <b>More info</b>, then <b>Run anyway</b>.</li>
               <li>Say <b>Yes</b> to install it. WeDesk opens again and asks you to accept this computer.</li>
@@ -99,7 +100,7 @@ function Install({ address }: { address: string }) {
         <>
           <p className="mt-4 text-soft">For a printer with Wi-Fi. An Android phone in the same Wi-Fi sends the jobs to it, and every phone can press Print.</p>
           {here === "android" ? (
-            <Steps file={APP.file} label="Download the app">
+            <Steps file={APP.file} label="Download the app" help="/help#android-warns">
               <li>Download it. If the phone warns about the file, tap <b>Download anyway</b>.</li>
               <li>Open it. Android asks whether your browser may install apps. Allow it, go back and tap <b>Install</b>. If Play Protect does not know the app, tap <b>More details</b>, then <b>Install anyway</b>.</li>
               <li>Open WeDesk Printer and tap <b>Connect to my shop</b>. If Android asks about notifications, tap <b>Allow</b>. WeDesk opens again and asks you to accept this phone.</li>
@@ -115,7 +116,7 @@ function Install({ address }: { address: string }) {
   );
 }
 
-function Steps({ file, label, children }: { file: string; label: string; children: ReactNode }) {
+function Steps({ file, label, help, children }: { file: string; label: string; help: string; children: ReactNode }) {
   return (
     <>
       <a href={file} download className="btn btn-big mt-5 max-sm:w-full">
@@ -123,6 +124,11 @@ function Steps({ file, label, children }: { file: string; label: string; childre
         {label}
       </a>
       <ol className="mt-5 list-decimal space-y-2 pl-6 marker:font-bold">{children}</ol>
+      <p className="mt-4">
+        <Link className="link" href={help}>
+          It does not open or install?
+        </Link>
+      </p>
     </>
   );
 }
@@ -250,7 +256,12 @@ function Connected({ device }: { device: Device }) {
         {!device.online && (
           <div className="mt-4 rounded-md bg-pink-pale p-4">
             <p className="font-semibold">{wakeUp(device)}</p>
-            <p className="mt-1 text-sm">{device.system === "android" ? "Phones stop apps to save battery. WeDesk Printer shows which switch of your phone prevents that." : "WeDesk Printer starts with Windows and sits next to the clock. A computer that sleeps cannot print."}</p>
+            <p className="mt-1 text-sm">
+              {device.system === "android" ? "Phones stop apps to save battery. WeDesk Printer shows which switch of your phone prevents that." : "WeDesk Printer starts with Windows and sits next to the clock. A computer that sleeps cannot print."}{" "}
+              <Link className="link" href="/help#no-answer">
+                What to do
+              </Link>
+            </p>
             {device.system === "android" && (
               <a href={OPEN_APP} className="btn mt-3 hidden android:inline-flex">
                 Open WeDesk Printer

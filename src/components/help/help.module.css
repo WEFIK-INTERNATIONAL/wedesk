@@ -1,0 +1,92 @@
+/*
+  Both help pages. Styled by element and hardly ever by class: a page with 120 answers repeats everything hundreds of
+  times, and cheap phones have to read all of it. --board is the colour of the chapter or of the shop.
+*/
+.answers details { border-bottom: 1px solid var(--color-line); }
+.answers details:last-child { border-bottom: 0; }
+.answers details:target { box-shadow: inset 5px 0 0 var(--board); }
+
+.answers summary {
+  display: flex;
+  min-height: 3.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  outline-offset: -3px;
+}
+.answers details[open] > summary { font-size: 1.25rem; }
+@media (hover: hover) { .answers summary:hover { background: var(--color-counter); } }
+/* A plus that turns into a cross. */
+.answers summary::after {
+  content: "";
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  background: linear-gradient(currentColor 0 0) center / 1.125rem 2px no-repeat, linear-gradient(currentColor 0 0) center / 2px 1.125rem no-repeat;
+  transition: transform 200ms var(--ease-out);
+}
+.answers details[open] > summary::after { transform: rotate(45deg); }
+
+.answers details > div { max-width: 48rem; padding: 0.25rem 1rem 2rem; }
+.answers details > div > * + * { margin-top: 1.25rem; }
+.answers details > div > h4 + * { margin-top: 0.5rem; }
+.answers h4 { font-weight: 700; }
+
+/* ------------------------------------------------ marks */
+.answers mark, .pen {
+  border-radius: 0.55em 0.2em 0.5em 0.15em;
+  padding: 0.06em 0.3em;
+  background: var(--color-yellow);
+  color: var(--color-ink);
+  font-weight: 600;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.answers ol { counter-reset: step; }
+.answers li { position: relative; min-height: 1.75rem; padding-left: 2.5rem; }
+.answers li + li { margin-top: 0.75rem; }
+.answers li::before { content: ""; position: absolute; left: 0; border-radius: 50%; background: var(--board); }
+.answers ol > li::before, .number {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--board-ink);
+  font-size: 0.9375rem;
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 1.75rem;
+  text-align: center;
+}
+.answers ol > li::before { top: 0; counter-increment: step; content: counter(step); }
+.answers ul > li::before { top: 0.45em; left: 0.5rem; width: 0.625rem; height: 0.625rem; box-shadow: 0 0 0 1px rgb(23 24 28 / 0.3); }
+/* The same red as in the pictures. See scripts/help-pictures.mjs. */
+.number, .answers .red > li::before { border-radius: 50%; background: #c8102e; color: #fff; }
+
+.tip, .careful { position: relative; border-radius: 8px; padding: 0.75rem 1rem 0.75rem 3rem; }
+.tip { background: var(--color-green-pale); }
+.careful { background: var(--color-pink-pale); }
+.tip::before, .careful::before { content: ""; position: absolute; top: 0.9rem; left: 1rem; width: 1.25rem; height: 1.25rem; background: center / contain no-repeat; }
+.tip::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317181c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+.careful::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317181c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2.5 20h19L12 4Zm0 6v4.5m0 2.5v.01'/%3E%3C/svg%3E"); }
+
+/* ------------------------------------------------ tables */
+.answers dl { border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--color-line); }
+.answers dl > div { padding: 0.75rem 1rem; }
+.answers dl > div + div { border-top: 1px solid var(--color-line); }
+.answers dt { font-weight: 600; }
+
+@media (min-width: 40rem) {
+  .answers summary { padding-inline: 1.5rem; }
+  .answers details > div { padding-inline: 1.5rem; }
+  .answers dl > div { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 1.5rem; }
+}
+
+/* ------------------------------------------------ motion */
+@media (prefers-reduced-motion: no-preference) {
+  .answers { interpolate-size: allow-keywords; }
+  .answers details::details-content { block-size: 0; overflow: clip; transition: block-size 240ms var(--ease-out), content-visibility 240ms allow-discrete; }
+  .answers details[open]::details-content { block-size: auto; }
+}

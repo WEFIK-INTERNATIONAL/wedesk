@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { changeStatus, deleteFiles, finishJob, printNow, stopPrinting, updateBill, type JobAnswer } from "@/app/dashboard/actions";
 import { Icon } from "@/components/icon";
+import Link from "@/components/link";
 import { formatBytes } from "@/lib/files";
 import type { JobDetail, JobView, PaidBy } from "@/lib/jobs";
 import { isPrinting, obstacle, type PrinterView } from "@/lib/printer";
@@ -283,6 +284,7 @@ function Paper({ job, files, printer, busy, onPrint, onStop }: PaperProps) {
   const where = [...new Set(next.map((f) => `${f.color ? "colour" : "black and white"} on ${(f.color ? printer.color : printer.bw)!.name}`))].join(", ");
   if (!going && !able.length) return null; // each file says why
   const bad = paper.state === "trouble" || paper.state === "failed";
+  const note = files.find((f) => f.print?.note)?.print?.note ?? "error"; // each has an answer of the same name in lib/help.ts
   return (
     <section aria-label="Printing" className={`rounded-lg p-4 lg:p-5 ${bad ? "bg-pink-pale" : going ? "bg-blue-pale" : "bg-white"}`}>
       {(going || bad) && (
@@ -290,7 +292,12 @@ function Paper({ job, files, printer, busy, onPrint, onStop }: PaperProps) {
           <Icon name={bad ? "warn" : "print"} className={`mt-0.5 size-6 ${going && !bad ? "animate-wait" : ""}`} />
           <span className="min-w-0 flex-1">
             <strong className="block text-lg leading-snug">{paper.title}</strong>
-            {bad ? paper.advice : !printer.online ? `Waiting for ${printer.name}, which is not answering.` : `At ${printer.name}`}
+            {bad ? paper.advice : !printer.online ? `Waiting for ${printer.name}, which is not answering.` : `At ${printer.name}`}{" "}
+            {(bad || !printer.online) && (
+              <Link className="link" href={`/help#${bad ? note : "no-answer"}`}>
+                More help
+              </Link>
+            )}
           </span>
         </p>
       )}
